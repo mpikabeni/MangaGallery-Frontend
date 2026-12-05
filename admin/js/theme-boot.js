@@ -29,6 +29,30 @@
     return box;
   };
 
+  /* Keep the theme identical between the admin and the app: the choice is saved on the account (same /library/prefs as the app)
+   * and read back on every admin page, so a colour picked once stays everywhere, even after leaving. */
+  function repaintPicker() {
+    const T = window.Theme;
+    document.querySelectorAll(".theme-picker button").forEach((b) => b.classList.toggle("on", b.dataset.id === T.pref()));
+  }
+  async function pushTheme(p) {
+    try {
+      await window.api.put("/library/prefs", { theme: p });
+      if (window.Theme.pref() === p) window.Theme.markSynced();
+    } catch (_) { /* stays marked as not synced: retried on the next admin page */ }
+  }
+  window.syncThemeWithServer = async function () {
+    const T = window.Theme;
+    if (!T || !window.api) return;
+    T.onChange = pushTheme;
+    try {
+      if (T.isDirty()) { await pushTheme(T.pref()); return; }   // picked here (or in the app) and not sent yet: local wins
+      const r = await window.api.get("/library/prefs");
+      const t = r && r.prefs && r.prefs.theme;
+      if (t && t !== T.pref()) { T.setQuiet(t); repaintPicker(); }
+    } catch (_) { /* offline: keep the local theme */ }
+  };
+
   /* Tables become stacked cards on phones: every cell needs its column title (CSS shows it with attr(data-label)). */
   function labelTables() {
     document.querySelectorAll("table.admin-table").forEach((t) => {

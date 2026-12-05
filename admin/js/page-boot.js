@@ -12,6 +12,7 @@
     try {
       const user = await protectPage();
       window.buildSidebar(user);
+      if (window.syncThemeWithServer) window.syncThemeWithServer();   // not awaited: never delays the page
       const d = document.getElementById("current-date");
       if (d) d.textContent = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
       const name = document.getElementById("admin-name"); if (name) name.textContent = user.name || user.username;
