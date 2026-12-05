@@ -20,9 +20,9 @@
     const cleanups = [];
     S.onLeave(() => { cleanups.forEach((f) => f()); Store.flush(true); });
 
-    const goManga = () => S.go(`#/manga/${manga.id}`);
-    const navTo = (cid) => location.replace(location.pathname + location.search + `#/read/${cid}`);
-    const rate = UI.rateWidget(manga, ch, { compact: true });       // vote on THIS chapter, shown at its end; its data is fetched when the last page is reached
+    const goManga = () => S.goBack(`#/manga/${manga.id}`, true);          // back to the title page, never a loop between reader and title
+    const navTo = (cid) => S.replaceRoute(`#/read/${cid}`);              // next / previous chapter replaces this page in the stack
+    const rate = UI.rateWidget(manga, { compact: true });          // shown at the end of the chapter; its data is fetched when the last page is reached
     let celebrated = false;
     const celebrate = () => { if (celebrated || r.next_id) return; celebrated = true; FX.confetti(); haptic("success"); };
 

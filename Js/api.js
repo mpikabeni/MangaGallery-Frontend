@@ -64,10 +64,21 @@
     } finally { clearTimeout(t); if (flagged && --slow <= 0) { slow = 0; wake(false); } }
   }
 
+  /** Referral: ?ref=<id> (bot button) or startapp=ref_<id> (direct link). Only used by the server when the account is created. */
+  function refCode() {
+    try {
+      const q = new URLSearchParams(location.search).get("ref");
+      const sp = window.Telegram && Telegram.WebApp && Telegram.WebApp.initDataUnsafe && Telegram.WebApp.initDataUnsafe.start_param;
+      const v = (q && /^\d{1,9}$/.test(q) ? "ref_" + q : "") || (sp && /^ref_\d{1,9}$/.test(sp) ? sp : "") || store.get("nexa_ref") || "";
+      if (v) store.set("nexa_ref", v);
+      return v;
+    } catch (_) { return ""; }
+  }
+
   let loginFlight = null;
   function login() {
     if (!loginFlight) {
-      loginFlight = raw("POST", "/auth/telegram", { body: { init_data: initData() }, retries: 3, timeout: 35000 })
+      loginFlight = raw("POST", "/auth/telegram", { body: { init_data: initData(), ref: refCode() }, retries: 3, timeout: 35000 })
         .then((d) => { store.set(A, d.access_token); store.set(R, d.refresh_token); return d; })
         .finally(() => { loginFlight = null; });
     }
@@ -100,8 +111,33 @@
     }
   }
 
+  /** multipart upload with progress (fetch cannot report upload progress). `form` is a FormData. */
+  function upload(path, form, { onProgress, timeout = 180000 } = {}) {
+    const send = (token) => new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", BASE + "/" + path.replace(/^\/+/, ""));
+      xhr.setRequestHeader("Accept", "application/json");
+      if (token) xhr.setRequestHeader("Authorization", "Bearer " + token);
+      xhr.timeout = timeout;
+      if (onProgress && xhr.upload) xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+      xhr.onload = () => {
+        let data = null;
+        try { data = JSON.parse(xhr.responseText); } catch (_) {}
+        if (xhr.status >= 200 && xhr.status < 300) resolve(data || {});
+        else reject(new ApiError((data && data.message) || xhr.statusText || "error", xhr.status, data && data.code, data));
+      };
+      xhr.onerror = xhr.ontimeout = () => reject(new ApiError("network", 0, "NETWORK"));
+      xhr.send(form);
+    });
+    return (async () => {
+      if (!store.get(A)) await login();
+      try { return await send(store.get(A)); }
+      catch (e) { if (e.status === 401) { await refresh(); return send(store.get(A)); } throw e; }
+    })();
+  }
+
   window.Api = {
-    ApiError, initData, login,
+    ApiError, initData, login, upload,
     config: () => raw("GET", "/config"),
     me: () => request("GET", "/auth/me"),
     get: (p, params, o) => request("GET", p, { ...o, params }),

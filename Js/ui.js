@@ -119,18 +119,52 @@
   const empty = (ic, title, body, action) => h("div", { class: "empty" }, h("div", { class: "art" }, icon(ic)), h("b", { text: title }), body ? h("p", { text: body }) : null, action || null);
   const skel = (n, hgt) => Array.from({ length: n }, () => { const s = h("div", { class: "skel" }); s.style.height = hgt + "px"; return s; });
 
-  /* ---- invite friends: opens Telegram's share sheet with the bot link */
+  /* ---- referral: every member has a personal link. A new account created through it counts as one invited person. */
   let botName = (cfg.botUsername || "").replace(/^@/, "");
+  let infoCache = null;
+  /** Referral progress + rights of the signed-in member (cached 20 s). */
+  async function creatorInfo(force) {
+    if (force || !infoCache || Date.now() - infoCache.at > 20000) infoCache = { at: Date.now(), data: await Api.get("/submissions/me") };
+    return infoCache.data;
+  }
+  const dropInfo = () => { infoCache = null; };
+  async function myLink() {
+    try { const d = await creatorInfo(); if (d && d.link) return d.link; } catch (_) { /* fall back below */ }
+    if (!botName) { try { const c = await Api.config(); botName = (c && c.bot_username) || ""; } catch (_) { /* channel fallback */ } }
+    const u = window.Nexa && Nexa.shell && Nexa.shell.state.user;
+    return botName && u ? `https://t.me/${botName}?start=ref_${u.id}` : null;
+  }
   async function invite() {
-    if (!botName) { try { const c = await Api.config(); botName = (c && c.bot_username) || ""; } catch (_) { /* fall back to the channel */ } }
-    const link = botName ? `https://t.me/${botName}` : cfg.channelUrl;
+    const link = (await myLink()) || cfg.channelUrl;
     haptic("light");
     openLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(T("invite_text"))}`);
+  }
+  async function copyLink() {
+    const link = await myLink();
+    if (!link) return toast(T("no_link"));
+    let ok = false;
+    try { await navigator.clipboard.writeText(link); ok = true; } catch (_) {
+      const ta = h("textarea", { style: "position:fixed;opacity:0;left:-999px" }); ta.value = link; document.body.append(ta); ta.select();
+      try { ok = document.execCommand("copy"); } catch (_) { /* nothing more to try */ } ta.remove();
+    }
+    haptic(ok ? "success" : "error"); toast(ok ? T("link_copied") : link);
   }
   const inviteCard = () => h("section", { class: "section reveal" }, h("div", { class: "invite-card" },
     h("span", { class: "inv-ico" }, icon("users")),
     h("div", { class: "inv-txt" }, h("b", { text: T("invite_title") }), h("span", { text: T("invite_body") })),
     h("button", { class: "btn btn-primary btn-sm", type: "button", onclick: invite }, icon("send"), T("invite_btn"))));
+
+  /** Circular progress (done / total) drawn with SVG. */
+  function ring(done, total, size = 64) {
+    const NS = "http://www.w3.org/2000/svg", r = 26, c = 2 * Math.PI * r, k = total > 0 ? Math.max(0, Math.min(1, done / total)) : 1;
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 64 64"); svg.setAttribute("width", size); svg.setAttribute("height", size); svg.setAttribute("class", "ring-svg");
+    const mk = (cls, extra) => { const e = document.createElementNS(NS, "circle"); e.setAttribute("cx", 32); e.setAttribute("cy", 32); e.setAttribute("r", r); e.setAttribute("class", cls); Object.entries(extra || {}).forEach(([a, b]) => e.setAttribute(a, b)); return e; };
+    svg.append(mk("trk"), mk("bar", { "stroke-dasharray": c.toFixed(1), "stroke-dashoffset": (c * (1 - k)).toFixed(1), transform: "rotate(-90 32 32)" }));
+    const wrap = h("span", { class: "ring" }, svg, h("b", { text: total > 0 ? `${Math.min(done, total)}` : "✓" }));
+    wrap.style.setProperty("--sz", size + "px");
+    return wrap;
+  }
 
   /* ---- ratings (1-5 stars) */
   const fmtRate = (v) => (v == null || isNaN(Number(v)) ? "—" : Number(v).toFixed(1));
@@ -145,24 +179,20 @@
     return wrap;
   }
 
-  /** "Rate this chapter" box, shown at the END OF EACH CHAPTER in the reader. The vote is for this chapter; the rating of the title
-   *  is built from the votes of its chapters. `initial` = the summary already known (otherwise call `.load()`); `onChange(summary)` after each vote. */
-  function rateWidget(manga, chapter, opts = {}) {
+  /** "Rate this title" box. Used at the end of a chapter (reader) and on the title page.
+   *  `initial` = the rating summary already sent by the API (otherwise call `.load()`); `onChange(summary)` after each vote. */
+  function rateWidget(manga, opts = {}) {
     let st = opts.initial || null, loading = false, busy = false;
-    const url = `/ratings/chapter/${chapter.id}`;
     const title = h("b"), sub = h("span");
     const clear = h("button", { class: "link hidden", type: "button", text: T("rating_remove") });
     const picker = starPicker(0, async (n) => {
       if (busy) return;
+      if (st && st.can_rate === false && !st.mine) { haptic("error"); return toast(T("rating_need_read")); }
       busy = true; picker.set(n); haptic("select");
       const before = st;
       try {
         if (window.Store) await Store.flush();            // the "chapter finished" progress must reach the server before the vote
-        if (st && st.can_rate === false && !st.mine) {    // the box may have loaded before that progress was saved: check again once
-          try { st = await Api.get(url); } catch (_) { /* the PUT below answers */ }
-          if (st && st.can_rate === false && !st.mine) { st = before; haptic("error"); toast(T("rating_need_read")); busy = false; paint(); return; }
-        }
-        st = await Api.put(url, { score: n });
+        st = await Api.put(`/ratings/manga/${manga.id}`, { score: n });
         haptic("success"); toast(T("rating_thanks"));
         if (opts.onChange) opts.onChange(st);
       } catch (e) { st = before; haptic("error"); toast(e && e.code === "NOT_READ" ? T("rating_need_read") : (e && e.status === 429 && e.message) || T("rating_error")); }
@@ -170,7 +200,7 @@
     });
     clear.addEventListener("click", async () => {
       if (busy) return; busy = true;
-      try { st = await Api.del(url); toast(T("rating_removed")); if (opts.onChange) opts.onChange(st); } catch (_) { toast(T("rating_error")); }
+      try { st = await Api.del(`/ratings/manga/${manga.id}`); toast(T("rating_removed")); if (opts.onChange) opts.onChange(st); } catch (_) { toast(T("rating_error")); }
       busy = false; paint();
     });
     const el = h("div", { class: "rate-box" + (opts.compact ? " compact" : "") }, h("div", { class: "rate-txt" }, title, sub), picker, clear);
@@ -185,7 +215,7 @@
     el.load = async () => {
       if (st || loading) return;
       loading = true;
-      try { st = await Api.get(url); } catch (_) { /* the box still works */ }
+      try { st = await Api.get(`/ratings/manga/${manga.id}`); } catch (_) { /* the box still works */ }
       loading = false; paint();
     };
     paint();
@@ -225,5 +255,5 @@
   }
 
   window.UI = { h, icon, T, tg, safeImg, haptic, toast, askConfirm, openLink, timeAgo, isRecent, num, initials, gradient, statusTag,
-    throttle, lazyImg, cover, mangaCard, avatar, empty, skel, sheet, segmented, fmtRate, starPicker, rateWidget, invite, inviteCard };
+    throttle, lazyImg, cover, mangaCard, avatar, empty, skel, sheet, segmented, fmtRate, starPicker, rateWidget, invite, inviteCard, creatorInfo, dropInfo, myLink, copyLink, ring };
 })();

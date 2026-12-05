@@ -12,76 +12,66 @@
   /* ================================================================== RANKING (best rated titles) */
   const PERIODS = [["7d", "rank_7d"], ["30d", "rank_30d"], ["90d", "rank_90d"], ["all", "rank_all"]];
   const rankCache = new Map();
-  /** kind = "titles" (best rated titles) or "chapters" (best rated chapters). Both are built from the votes given at the end of each chapter. */
-  async function fetchRanking(params, kind = "titles") {
-    const key = kind + JSON.stringify(params), hit = rankCache.get(key);
+  async function fetchRanking(params) {
+    const key = JSON.stringify(params), hit = rankCache.get(key);
     if (hit && Date.now() - hit.at < 60000) return hit.items;
-    const r = await Api.get(kind === "chapters" ? "/ratings/ranking/chapters" : "/ratings/ranking", params);
+    const r = await Api.get("/ratings/ranking", params);
     rankCache.set(key, { at: Date.now(), items: r.items || [] });
     return r.items || [];
   }
-  const scoreBox = (rt) => h("div", { class: "score" }, h("span", { class: "sc-line" }, icon("star", "fill"), h("b", { text: UI.fmtRate(rt.average) })), h("small", { text: `(${rt.count})` }));
   const rankRow = (m) => h("a", { class: "item rank r" + Math.min(m.rank, 4), href: `#/manga/${m.id}` },
     h("span", { class: "rk", text: String(m.rank) }), h("div", { class: "thumb" }, cover(m)),
     h("div", { class: "body" }, h("b", { text: m.title }),
       h("span", { text: [m.content_type ? T("type_" + m.content_type) : "", m.category && m.category.name].filter(Boolean).join(" · ") })),
-    scoreBox(m.rating));
-  /** One row of the chapters ranking: opens the chapter in the reader. */
-  const chapterRankRow = (c) => h("a", { class: "item rank r" + Math.min(c.rank, 4), href: `#/read/${c.id}` },
-    h("span", { class: "rk", text: String(c.rank) }), h("div", { class: "thumb" }, cover(c.manga)),
-    h("div", { class: "body" }, h("b", { text: c.manga.title }),
-      h("span", { text: T("chapter_n", { n: num(c.number) }) + (c.title ? " — " + c.title : "") })),
-    scoreBox(c.rating));
+    h("div", { class: "score" }, h("span", { class: "sc-line" }, icon("star", "fill"), h("b", { text: UI.fmtRate(m.rating.average) })), h("small", { text: `(${m.rating.count})` })));
   /** Fills `box` with the ranking of one period. `alive()` tells whether the answer is still wanted (the reader may have switched period meanwhile). */
-  async function paintRanking(box, params, alive, kind = "titles") {
+  async function paintRanking(box, params, alive) {
     box.replaceChildren(...skel(3, 74));
     let items;
-    try { items = await fetchRanking(params, kind); } catch (_) { if (alive()) box.replaceChildren(empty("info", T("error_title"), T("error_body"))); return; }
+    try { items = await fetchRanking(params); } catch (_) { if (alive()) box.replaceChildren(empty("info", T("error_title"), T("error_body"))); return; }
     if (!alive()) return;
-    box.replaceChildren(...(items.length ? items.map(kind === "chapters" ? chapterRankRow : rankRow) : [empty("star", T("rank_empty_title"), T("rank_empty_body"))]));
+    box.replaceChildren(...(items.length ? items.map(rankRow) : [empty("star", T("rank_empty_title"), T("rank_empty_body"))]));
   }
   function rankingSection(first) {
     let period = "7d", token = 0;
     const box = h("div", { class: "list rank-list" }, ...(first.length ? first.map(rankRow) : [empty("star", T("rank_empty_title"), T("rank_empty_body"))]));
-    rankCache.set("titles" + JSON.stringify({ period, section: "normal", limit: 5 }), { at: Date.now(), items: first });
+    rankCache.set(JSON.stringify({ period, section: "normal", limit: 5 }), { at: Date.now(), items: first });
     const seg = segmented(PERIODS.map(([id, k]) => [id, T(k)]), period, (id) => { period = id; const my = ++token; paintRanking(box, { period, section: "normal", limit: 5 }, () => my === token); });
     return h("section", { class: "section reveal" },
-      h("div", { class: "section-head" }, h("h2", { text: "🏆 " + T("ranking_title") }), h("a", { class: "link", href: "#/ranking" }, T("see_all"), icon("chevron"))),
+      h("div", { class: "section-head" }, h("h2", { text: T("ranking_title") }), h("a", { class: "link", href: "#/ranking" }, T("see_all"), icon("chevron"))),
       seg, h("div", { style: "margin-top:12px" }, box));
   }
   async function ranking(ctx) {
     const S = sh();
-    let kind = ctx.q.get("tab") === "chapters" ? "chapters" : "titles";
     let period = PERIODS.some(([id]) => id === ctx.q.get("period")) ? ctx.q.get("period") : "30d", type = ["manga", "webtoon", "comic"].includes(ctx.q.get("type")) ? ctx.q.get("type") : "", token = 0;
     const box = h("div", { class: "list rank-list" }), typeChips = h("div", { class: "chips" });
-    const load = () => {
-      history.replaceState(null, "", "#/ranking?tab=" + kind + "&period=" + period + (type ? "&type=" + type : ""));
-      const my = ++token; paintRanking(box, { period, section: "normal", type, limit: 50 }, () => my === token && ctx.ok(), kind);
-    };
+    const load = () => { history.replaceState(null, "", "#/ranking?period=" + period + (type ? "&type=" + type : "")); const my = ++token; paintRanking(box, { period, section: "normal", type, limit: 50 }, () => my === token && ctx.ok()); };
     const paintTypes = () => typeChips.replaceChildren(...[["", T("type_all")], ...["manga", "webtoon", "comic"].map((t) => [t, T("type_" + t)])].map(([id, label]) =>
       h("button", { class: "chip" + (type === id ? " on" : ""), type: "button", text: label, onclick: () => { type = id; haptic("select"); paintTypes(); load(); } })));
-    const tabs = segmented([["titles", T("rank_tab_titles")], ["chapters", T("rank_tab_chapters")]], kind, (id) => { kind = id; load(); });
     const seg = segmented(PERIODS.map(([id, k]) => [id, T(k)]), period, (id) => { period = id; load(); });
     paintTypes();
-    S.render(S.page({ title: T("ranking_title"), back: true, body: [tabs, h("div", { style: "margin-top:12px" }, seg), h("div", { style: "margin-top:12px" }, typeChips), h("div", { style: "margin-top:16px" }, box)] }), { tab: null, refresh: () => { rankCache.clear(); load(); } });
+    S.render(S.page({ title: T("ranking_title"), back: true, body: [seg, h("div", { style: "margin-top:12px" }, typeChips), h("div", { style: "margin-top:16px" }, box)] }), { tab: null, refresh: () => { rankCache.clear(); load(); } });
     load();
   }
 
   /* ================================================================== HOME */
   function heroCarousel(items) {
-    const DUR = 5200;
+    const DUR = 5600;
     const hero = h("div", { class: "hero" });
     const dots = h("div", { class: "hero-dots" });
     dots.style.setProperty("--dur", DUR + "ms");
     const cards = items.map((m, i) => {
-      const url = safeImg(m.banner_url) || safeImg(m.cover_url);
+      const url = safeImg(m.cover_url) || safeImg(m.banner_url);
       const card = h("a", { class: "hero-card", href: `#/manga/${m.id}` });
-      if (url) { const img = lazyImg(url, "", { loading: "eager" }); img.addEventListener("error", () => img.remove()); card.append(img); }
-      const bg = h("div", { class: "bg" }); bg.style.background = gradient(m.id); card.prepend(bg);
-      card.append(h("div", { class: "txt" },
+      const bg = h("div", { class: "bg" }); bg.style.background = gradient(m.id); card.append(bg);
+      if (url) { const img = lazyImg(url, "bgimg", { loading: "eager" }); img.addEventListener("error", () => img.remove()); card.append(img); }
+      const meta = h("div", { class: "hero-meta" },
         h("span", { class: "hero-tag" }, icon("sparkles"), i === 0 ? T("new_badge") : (m.category ? m.category.name : T("status_ongoing"))),
-        h("h3", { text: m.title }), h("p", { text: m.description || "" }),
-        h("span", { class: "btn btn-primary btn-sm" }, icon("play", "fill"), T("start_reading"))));
+        m.content_type ? h("span", { class: "hero-tag soft", text: T("type_" + m.content_type) }) : null,
+        m.rating_count > 0 && m.rating_avg != null ? h("span", { class: "hero-tag soft star" }, icon("star", "fill"), UI.fmtRate(m.rating_avg)) : null);
+      card.append(h("div", { class: "txt" }, meta, h("h3", { text: m.title }), h("p", { text: m.description || "" }),
+        h("span", { class: "btn btn-primary btn-sm" }, icon("play", "fill"), T("hero_read"))),
+        h("div", { class: "poster" }, cover(m)));
       return card;
     });
     const dotBtns = items.map((_, i) => h("button", { type: "button", "aria-label": String(i + 1), onclick: () => setActive(i, true) }));
@@ -126,14 +116,23 @@
     } catch (_) { toast(T("error_body")); }
   }
 
+  /** "Top of the week": big outlined numbers next to the covers. */
+  function topRail(items) {
+    return h("section", { class: "section reveal" },
+      h("div", { class: "section-head" }, h("h2", { text: T("home_top") }), h("a", { class: "link", href: "#/ranking" }, T("see_all"), icon("chevron"))),
+      h("div", { class: "row-scroll top-rail" }, items.map((m) => h("a", { class: "top-card", href: `#/manga/${m.id}` },
+        h("span", { class: "top-n", text: String(m.rank) }), h("div", { class: "top-cover" }, cover(m)),
+        h("div", { class: "top-t", text: m.title }), h("div", { class: "top-s" }, icon("star", "fill"), UI.fmtRate(m.rating && m.rating.average))))));
+  }
+
   async function home(ctx) {
     const S = sh(), user = S.state.user || {};
     if (!ctx.silent) {
-      const hs = h("div", { class: "skel" }); hs.style.height = "232px";
+      const hs = h("div", { class: "skel" }); hs.style.height = "300px"; hs.style.borderRadius = "30px";
       S.render(S.page({ brand: true, right: "bell", body: [hs, ...skel(2, 84)] }), { tab: "home" });
     }
     const R = await Promise.allSettled([Api.get("/mangas", { per_page: 12, sort: "latest", section: "normal" }), Api.get("/chapters/latest", { per_page: 10, section: "normal" }),
-      Api.get("/categories"), Api.get("/notifications/me/unread-count"), Api.get("/mangas", { coming: 1, section: "normal", per_page: 12 }), fetchRanking({ period: "7d", section: "normal", limit: 5 })]);
+      Api.get("/categories"), Api.get("/notifications/me/unread-count"), Api.get("/mangas", { coming: 1, section: "normal", per_page: 12 }), fetchRanking({ period: "7d", section: "normal", limit: 10 })]);
     if (!ctx.ok()) return;
     if (R[0].status === "rejected" && R[1].status === "rejected") throw R[0].reason;
     const val = (i, d) => (R[i].status === "fulfilled" ? R[i].value : d);
@@ -144,35 +143,36 @@
 
     const body = [];
     const first = (user.name || "").split(" ")[0];
-    body.push(h("div", { class: "section", style: "margin-top:6px" },
-      h("h2", { style: "font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.15" }, T("hello", { name: first || "" }), " ", h("span", { text: "👋" })),
-      h("p", { class: "muted", style: "margin-top:2px", text: T("tagline_home") })));
+    body.push(h("div", { class: "greet" },
+      h("h2", {}, T("hello", { name: first || "" })), h("p", { text: T("greet_sub") })));
 
     if (items.length) body.push(heroCarousel(items.slice(0, 5)));
     else if (R[0].status === "rejected") body.push(empty("info", T("error_title"), T("error_body"),      // the list failed to load (server asleep...): never claim "nothing to read"
       h("button", { class: "btn btn-primary", type: "button", onclick: () => home({ ...ctx, silent: false }) }, icon("refresh"), T("retry"))));
     else body.push(empty("book", T("home_empty_title"), T("home_empty_body")));
 
-    body.push(scBanner());
-    body.push(h("div", { class: "tiles section reveal", style: "margin-top:6px" },
+    body.push(h("div", { class: "tiles section reveal" },
       qtile("shuffle", T("surprise"), "#7c5cff", "#22d3ee", surprise),
+      qtile("trophy", T("tile_ranking"), "#ffb020", "#ff7a45", () => S.go("#/ranking")),
       qtile("heart", T("favorites"), "#ff5d8f", "#ff9d5c", () => S.go("#/library/favorites")),
-      qtile("search", T("tile_browse"), "#34d399", "#22d3ee", () => S.go("#/browse"))));
+      qtile("plus", T("tile_create"), "#34d399", "#22d3ee", () => S.go("#/create"))));
+    body.push(scBanner());
 
-    if (soonItems.length) body.push(soonRail(soonItems));
     const hist = Store.histList().filter((e) => !(e.manga && e.manga.section === "sainte_culture")).slice(0, 10);
     if (hist.length) {
       body.push(h("section", { class: "section reveal" },
         h("div", { class: "section-head" }, h("h2", { text: T("home_continue") }), h("a", { class: "link", href: "#/library/history" }, T("see_all"), icon("chevron"))),
-        h("div", { class: "row-scroll" }, hist.map((e) => h("a", { class: "mcard", href: `#/read/${e.chapter_id}` },
-          h("div", { class: "tilt" }, cover(e.manga)), h("div", { class: "t", text: e.manga.title }), h("div", { class: "s", text: T("ch_short", { n: num(e.number) }) }),
-          h("div", { class: "progress" }, h("i", { style: `width:${e.total ? Math.max(5, Math.round((e.page / e.total) * 100)) : 5}%` })))))));
+        h("div", { class: "row-scroll" }, hist.map((e) => h("a", { class: "resume-card", href: `#/read/${e.chapter_id}` },
+          h("div", { class: "rc-cover" }, cover(e.manga)),
+          h("div", { class: "rc-body" }, h("b", { text: e.manga.title }), h("span", { text: T("ch_short", { n: num(e.number) }) + (e.total ? ` · ${e.page}/${e.total}` : "") }),
+            h("div", { class: "progress" }, h("i", { style: `width:${e.total ? Math.max(5, Math.round((e.page / e.total) * 100)) : 5}%` })))))))); 
     }
-    if (R[5].status === "fulfilled") body.push(rankingSection(topWeek));
-    body.push(UI.inviteCard());
+    if (topWeek.length) body.push(topRail(topWeek));
+    if (soonItems.length) body.push(soonRail(soonItems));
+    body.push(Nexa.creator.card());
     if (Array.isArray(cats) && cats.length) {
       body.push(h("section", { class: "section reveal" },
-        h("div", { class: "section-head" }, h("h2", { text: T("home_categories") })),
+        h("div", { class: "section-head" }, h("h2", { text: T("cat_title") })),
         h("div", { class: "chips" }, cats.map((c) => { const a = h("a", { class: "chip", href: `#/browse?cat=${c.id}` }, h("i", { class: "dotc" }), c.name); a.style.setProperty("--c", /^#[0-9a-f]{6}$/i.test(c.color || "") ? c.color : "var(--accent)"); return a; }))));
     }
     if (ups.length) {
@@ -194,7 +194,7 @@
   /* ---- "Bientôt": titles announced but not readable yet */
   function soonRail(items) {
     return h("section", { class: "section reveal" },
-      h("div", { class: "section-head" }, h("h2", { text: "🕒 " + T("soon_title") })),
+      h("div", { class: "section-head" }, h("h2", { text: T("soon_title") })),
       h("div", { class: "row-scroll" }, items.map((m, i) => mangaCard(m, { delay: i % 6 }))));
   }
   /* ---- La Sainte Culture (18+) */
@@ -212,7 +212,7 @@
       try { const r = await Api.post("/auth/adult-confirm", { confirm: true }); S.state.user = r.user; haptic("success"); toast(T("adult_ok")); S.navigate(); }
       catch (_) { b.removeAttribute("disabled"); haptic("error"); toast(T("adult_error")); }
     } }, icon("check"), T("adult_confirm"));
-    const back = h("button", { class: "btn", type: "button", onclick: () => S.go("#/") }, icon("back"), T("adult_decline"));
+    const back = h("button", { class: "btn", type: "button", onclick: () => S.replaceRoute("#/") }, icon("back"), T("adult_decline"));
     S.render([h("div", { class: "screen adult-gate" },
       h("div", { class: "adult-seal" }, icon("flame"), h("b", { text: T("adult_badge") })),
       h("h1", { text: T("sc_name") }), h("p", { class: "sc-sub", text: T("adult_gate_title") }),
@@ -348,8 +348,7 @@
         const date = c.published_at;
         return h("a", { class: "chap" + (readSet.has(c.id) ? " read" : ""), href: `#/read/${c.id}` },
           h("div", {}, h("b", {}, T("chapter_n", { n: num(c.number) }) + (c.title ? " — " + c.title : ""), date && isRecent(date) ? h("span", { class: "pill-new", text: T("new_pill") }) : null), h("small", { text: timeAgo(date) + (c.group_name ? " · " + c.group_name : "") })),
-          h("div", { class: "state" }, c.rating_count > 0 && c.rating_avg != null ? h("span", { class: "c-rate" }, icon("star", "fill"), UI.fmtRate(c.rating_avg)) : null,
-            cur && cur.chapter_id === c.id && !readSet.has(c.id) ? h("span", { text: `${cur.page}/${cur.total || "?"}` }) : null,
+          h("div", { class: "state" }, cur && cur.chapter_id === c.id && !readSet.has(c.id) ? h("span", { text: `${cur.page}/${cur.total || "?"}` }) : null,
             readSet.has(c.id) ? icon("checkcircle", "check") : icon("chevron")));
       }), 12) : [empty("book", T("no_chapters"))]));
       list.classList.add("stagger");
@@ -370,6 +369,7 @@
     const rateTag = h("span", { class: "tag rate-tag hidden" });
     const paintRateTag = (rt) => { const on = rt && rt.count > 0; rateTag.classList.toggle("hidden", !on); if (on) rateTag.replaceChildren(icon("star", "fill"), `${UI.fmtRate(rt.average)} (${rt.count})`); };
     paintRateTag(m.rating);
+    const rateBox = soon ? null : UI.rateWidget(m, { initial: m.rating, onChange: (rt) => { paintRateTag(rt); rankCache.clear(); } });
 
     const statVal = (v, lbl) => h("div", { class: "stat" }, h("b", { text: v }), h("span", { text: lbl }));
     const cnt = statVal("0", T("stat_chapters"));
@@ -386,6 +386,7 @@
             statusTag(m.status) ? h("span", { class: "tag " + (m.status === "completed" ? "ok" : "warn"), text: statusTag(m.status) }) : null))),
       soon ? null : h("div", { class: "stats reveal" }, cnt, statVal(statusTag(m.status) || "—", T("stat_status")), statVal(timeAgo(lastDate) || "—", T("stat_update"))),
       h("div", { class: "m-actions" }, cta, favBtn),
+      rateBox ? h("div", { style: "margin-top:14px" }, rateBox) : null,
       readCount ? h("div", { style: "margin-top:12px" }, h("div", { class: "progress" }, h("i", { style: `width:${Math.max(5, Math.round((readCount / chapters.length) * 100))}%` })),
         h("small", { class: "muted", text: T("read_progress", { a: readCount, b: chapters.length }) })) : null,
       h("section", { class: "section" }, descEl, more,
@@ -473,19 +474,19 @@
     const r = await Api.get("/notifications/me", { per_page: 50 });
     if (!ctx.ok()) return;
     const items = r.items || [];
+    const target = (n) => { const d = n.data || {}; return d.manga_id ? "#/manga/" + d.manga_id : d.review_id && S.state.user && S.state.user.is_moderator ? "#/review/" + d.review_id : d.submission_id ? "#/create" : d.referrals != null ? "#/create" : null; };
     const markAll = items.some((n) => !n.is_read)
       ? h("button", { class: "icon-btn", type: "button", "aria-label": T("mark_all_read"), onclick: async () => { haptic("success"); await Api.patch("/notifications/me/read-all").catch(() => {}); S.state.unread = 0; notifications(ctx); } }, icon("check")) : null;
     S.render(S.page({ title: T("notif_title"), back: true, right: markAll, body: items.length
-      ? h("div", { class: "list stagger" }, stagger(items.map((n) => h("div", { class: "item" + (n.is_read ? "" : " unread") + (n.data && n.data.manga_id ? " press" : ""),
-          onclick: n.data && n.data.manga_id ? () => { haptic("select"); Api.patch(`/notifications/${n.id}/read`).catch(() => {}); S.go("#/manga/" + n.data.manga_id); } : null },
+      ? h("div", { class: "list stagger" }, stagger(items.map((n) => h("div", { class: "item" + (n.is_read ? "" : " unread") + (target(n) ? " press" : ""),
+          onclick: target(n) ? () => { haptic("select"); Api.patch(`/notifications/${n.id}/read`).catch(() => {}); S.go(target(n)); } : null },
         h("span", { class: "avatar", style: "width:42px;height:42px" }, icon("bell")),
         h("div", { class: "body", style: "white-space:normal" }, h("b", { text: n.title, style: "white-space:normal" }),
           h("span", { text: n.message, style: "display:block;margin-top:2px;color:var(--text);opacity:.85" }), h("span", { text: timeAgo(n.created_at) }))))))
       : empty("bell", T("notif_empty_title"), T("notif_empty_body")) }), { tab: null });
   }
 
-  /* ================================================================== SETTINGS */
-  let versionTaps = 0, versionTimer;
+  /* ================================================================== SETTINGS / PROFILE */
   async function openAdmin() {
     // The server decides who is the administrator (is_admin). Anyone else: nothing visible happens.
     try {
@@ -493,22 +494,26 @@
       if (r.user && r.user.is_admin) { haptic("success"); FX.confetti(); toast(T("admin_mode")); setTimeout(() => { location.href = "admin/index.html"; }, 700); }
     } catch (_) { /* silent */ }
   }
-  function onVersionTap() {
-    haptic("light");
-    versionTaps += 1;
-    clearTimeout(versionTimer);
-    versionTimer = setTimeout(() => { versionTaps = 0; }, 2500);
-    if (versionTaps >= 5) { versionTaps = 0; openAdmin(); }
-  }
 
   async function settings(ctx) {
     const S = sh(), u = S.state.user || {};
     const showName = u.username && !/^tg_\d+$/.test(u.username) ? "@" + u.username : "";
     const rerender = () => settings({ ...ctx, silent: true });
 
-    const mk = (label) => { const b = h("b", { text: "0" }); return [h("div", {}, b, h("span", { text: label })), b]; };
-    const [d1, b1] = mk(T("stats_favs")), [d2, b2] = mk(T("stats_read")), [d3, b3] = mk(T("stats_started"));
+    const mk = (label) => { const b = h("b", { text: "0" }); return [h("div", { class: "pstat" }, b, h("span", { text: label })), b]; };
+    const [d1, b1] = mk(T("stats_favs")), [d2, b2] = mk(T("stats_read")), [d3, b3] = mk(T("stats_started")), [d4, b4] = mk(T("stats_invited"));
     Store.refreshSummary().then((s) => { if (!ctx.ok()) return; FX.countUp(b1, s.favorites, 900); FX.countUp(b2, s.chapters_read, 1100); FX.countUp(b3, s.mangas_started, 1000); });
+    const staffCells = h("div", { class: "card hidden" });
+    UI.creatorInfo().then((info) => {
+      if (!ctx.ok()) return;
+      FX.countUp(b4, info.referrals || 0, 900);
+      if (!(info.is_moderator || info.is_owner)) return;
+      staffCells.classList.remove("hidden"); staffCells.parentNode && staffCells.parentNode.classList.remove("hidden");
+      staffCells.replaceChildren(...[
+        info.is_moderator ? cell("inbox", T("review_title"), info.pending_review ? String(info.pending_review) : "", () => S.go("#/review")) : null,
+        info.is_owner ? cell("shield", T("admins_title"), "", () => S.go("#/admins")) : null,
+        info.is_owner ? cell("settings", T("admin_panel"), "", openAdmin) : null].filter(Boolean));
+    }).catch(() => {});
 
     const langSeg = segmented([["auto", T("lang_auto")], ["fr", T("lang_fr")], ["en", T("lang_en")]], I18n.pref(), (id) => { I18n.set(id); rerender(); });
     const modeSeg = segmented([["vertical", T("mode_vertical")], ["paged", T("mode_paged")]], Store.prefs().reader_mode || "vertical", (id) => Store.savePrefs({ reader_mode: id }));
@@ -518,16 +523,25 @@
         h("div", { class: "sw" }, colors.map((c) => { const i = h("i"); i.style.background = c; return i; })), label, h("span", { class: "tick" }, icon("check")));
       return t;
     };
-    const cell = (ic, label, val, onClick) => h(onClick ? "button" : "div", { class: "cell", type: onClick ? "button" : null, onclick: onClick },
-      icon(ic), h("span", { class: "grow", text: label }), val ? h("span", { class: "val", text: val }) : null, onClick ? icon("chevron") : null);
+    function cell(ic, label, val, onClick) {
+      return h(onClick ? "button" : "div", { class: "cell", type: onClick ? "button" : null, onclick: onClick },
+        h("span", { class: "cell-ico" }, icon(ic)), h("span", { class: "grow", text: label }), val ? h("span", { class: "val", text: val }) : null, onClick ? icon("chevron") : null);
+    }
     const danger = (label, ic, fn) => cell(ic, label, "", async () => {
       if (!(await askConfirm(T("confirm_clear")))) return;
       try { await fn(); haptic("success"); toast(T("cleared")); } catch (_) { haptic("error"); toast(T("sync_error")); }
     });
+    const roles = [u.is_admin ? [T("role_owner"), "crown"] : u.is_moderator ? [T("role_mod"), "shield"] : null].filter(Boolean);
 
     const body = [
-      h("div", { class: "card" }, h("div", { class: "profile" }, avatar(u), h("div", {}, h("b", { text: u.name || "—" }), h("span", { class: "muted", text: showName ? `${showName} · ${T("member")}` : T("member") }))),
-        h("div", { class: "pstats" }, d1, d2, d3)),
+      h("div", { class: "pf-card" },
+        h("div", { class: "pf-cover" }),
+        h("div", { class: "pf-main" }, h("div", { class: "pf-avatar" }, avatar(u)),
+          h("div", { class: "pf-id" }, h("b", { text: u.name || "—" }), showName ? h("span", { class: "muted", text: showName }) : null,
+            roles.length ? h("div", { class: "pf-badges" }, roles.map(([label, ic]) => h("span", { class: "pf-badge" }, icon(ic), label))) : null)),
+        h("div", { class: "pstats four" }, d1, d2, d3, d4)),
+      Nexa.creator.card(),
+      h("div", { class: "group hidden" }, h("h3", { text: T("g_admin") }), staffCells),
       h("div", { class: "group" }, h("h3", { text: T("language") }), h("div", { class: "card", style: "padding:14px" }, langSeg)),
       h("div", { class: "group" }, h("h3", { text: T("theme") }), h("div", { class: "card themes" }, tile("auto", ["#0b0b14", "#f4f5fb", "#7c5cff"], T("theme_auto")),
         ...Theme.THEMES.map((th) => tile(th.id, th.colors, T("theme_" + th.id))))),
@@ -541,9 +555,7 @@
       h("div", { class: "group" }, h("h3", { text: T("library") }), h("div", { class: "card" },
         danger(T("clear_history"), "trash", () => Store.clearHistory()), danger(T("clear_favorites"), "heart", () => Store.clearFavorites()))),
       h("div", { class: "group" }, h("h3", { text: T("community") }), h("div", { class: "card" }, cell("users", T("invite_btn"), "", () => UI.invite()), cell("send", T("nexa_channel"), cfg.channel, () => openLink(cfg.channelUrl)))),
-      h("div", { class: "group" }, h("h3", { text: T("about") }), h("div", { class: "card" },
-        h("div", { class: "about" }, h("img", { src: "assets/logo-original-192.png", alt: "Manga Gallery" }), h("b", { text: "Manga Gallery FR" }), h("p", { class: "muted", text: `${T("made_by")} · ${cfg.channel}` })),
-        h("div", { class: "cell press", role: "button", tabindex: "0", onclick: onVersionTap }, icon("info"), h("span", { class: "grow", text: T("version") }), h("span", { class: "val", text: cfg.version })))),
+      h("div", { class: "about-mini" }, h("img", { src: "assets/logo-original-192.png", alt: "Manga Gallery" }), h("b", { text: "Manga Gallery FR" }), h("span", { class: "muted", text: `${T("made_by")} · ${cfg.channel}` })),
     ];
     S.render(S.page({ title: T("settings_title"), body }), { tab: "settings", silent: ctx.silent });
   }

@@ -9,7 +9,7 @@
   const onLeave = (fn) => cleanups.push(fn);
 
   /* ------------------------------------------------------------------ persistent nav with sliding indicator */
-  const TABS = [["home", "#/", "home", "nav_home"], ["browse", "#/browse", "search", "nav_browse"], ["library", "#/library", "library", "nav_library"], ["settings", "#/settings", "settings", "nav_settings"]];
+  const TABS = [["home", "#/", "home", "nav_home"], ["browse", "#/browse", "search", "nav_browse"], ["library", "#/library", "library", "nav_library"], ["settings", "#/settings", "user", "nav_settings"]];
   const ind = h("span", { class: "nav-ind" });
   const navItems = TABS.map(([id, href, ic, label]) => { const s = h("span"); return { id, label, s, a: h("a", { href, "aria-label": T(label) }, icon(ic), s) }; });
   const nav = h("nav", { class: "nav off" }, ind, ...navItems.map((n) => n.a));
@@ -30,7 +30,7 @@
   function page({ title, back, right, body, brand }) {
     const bell = () => h("a", { class: "icon-btn" + (state.unread > 0 ? " ring" : ""), href: "#/notifications", "aria-label": T("notif_title") }, icon("bell"), state.unread > 0 ? h("span", { class: "dot" }) : null);
     const top = h("header", { class: "topbar" },
-      back ? h("button", { class: "icon-btn", type: "button", "aria-label": T("reader_back"), onclick: goBack }, icon("back")) : null,
+      back ? h("button", { class: "icon-btn", type: "button", "aria-label": T("reader_back"), onclick: () => { if (typeof Nexa.beforeBack === "function" && Nexa.beforeBack()) return; goBack(typeof back === "string" ? back : null); } }, icon("back")) : null,
       brand ? h("div", { class: "brand" }, h("img", { src: "assets/logo-original-192.png", alt: "" }), h("div", {}, h("b", { text: "Manga Gallery FR" }), h("small", { text: T("made_by") })))
             : h("h1", { text: title }),
       right === "bell" ? bell() : right || null);
@@ -47,9 +47,48 @@
   }
   const onScroll = () => { const bar = $root.querySelector(".topbar"); if (bar) bar.classList.toggle("scrolled", window.scrollY > 4); };
   window.addEventListener("scroll", onScroll, { passive: true });
+  /* ---- navigation stack: the back buttons never depend on history.length (unreliable inside Telegram) and never loop. */
+  const stack = [];
+  let skipTrack = false;
+  const hashPath = (hsh) => (hsh || "#/").replace(/^#/, "").split("?")[0] || "/";
+  const here = () => (location.hash && !location.hash.startsWith("#tgWebApp") ? location.hash : "#/");
+  function track() {
+    const cur = here();
+    if (ROOTS.has(hashPath(cur))) { stack.length = 0; stack.push(cur); return; }       // a tab is a fresh start
+    if (stack[stack.length - 1] !== cur) stack.push(cur);
+    if (stack.length > 40) stack.shift();
+  }
+  const _replaceState = history.replaceState.bind(history);
+  history.replaceState = function (st, t, url) {                                         // filters / period changed the URL: keep the stack in sync
+    _replaceState(st, t, url);
+    if (typeof url === "string" && url.startsWith("#") && stack.length) stack[stack.length - 1] = url;
+  };
   const go = (hash) => { location.hash = hash; };
-  function goBack() { if (history.length > 1) history.back(); else go("#/"); }
-  Nexa.shell = { state, page, render, go, goBack, onLeave, navigate: () => navigate() };
+  /** Leave the current page for `target` WITHOUT adding a history entry (the current page is replaced in the stack). */
+  function replaceRoute(target) {
+    if (stack.length) stack[stack.length - 1] = target; else stack.push(target);
+    if (here() === target) return navigate();
+    skipTrack = true;
+    location.replace(target);
+  }
+  /** Back: to the previous page of the stack; `fallback` when there is none. With `strict`, the previous page must be `fallback`. */
+  function goBack(fallback, strict) {
+    if (strict && fallback) {                                  // the target is somewhere below in the stack: drop everything above it
+      const at = stack.lastIndexOf(fallback);
+      if (at >= 0 && at < stack.length - 1) { stack.length = at + 1; skipTrack = true; location.replace(fallback); return; }
+    }
+    const prev = stack.length > 1 ? stack[stack.length - 2] : null;
+    if (prev && (!strict || prev === fallback)) {
+      stack.pop();
+      if (here() === prev) return navigate();
+      skipTrack = true;
+      location.replace(prev);
+      return;
+    }
+    replaceRoute(fallback || "#/");
+  }
+  function onHash() { if (skipTrack) skipTrack = false; else track(); navigate(); }
+  Nexa.shell = { state, page, render, go, goBack, replaceRoute, onLeave, navigate: () => navigate(), onHash, track };
 
   /* ------------------------------------------------------------------ screens: gate / errors */
   function screen(opts) {
@@ -99,11 +138,13 @@
     const [path, qs] = raw.split("?");
     return { path, q: new URLSearchParams(qs || "") };
   }
-  const ROOTS = new Set(["/", "/browse", "/sainte-culture", "/library", "/library/favorites", "/library/history", "/settings"]);
+  const ROOTS = new Set(["/", "/browse", "/library", "/library/favorites", "/library/history", "/settings"]);
   const routes = [
     [/^\/?$/, (c) => Nexa.views.home(c)], [/^\/browse$/, (c) => Nexa.views.browse(c)], [/^\/ranking$/, (c) => Nexa.views.ranking(c)], [/^\/sainte-culture$/, (c) => Nexa.views.sainteCulture(c)], [/^\/manga\/(\d+)$/, (c) => Nexa.views.mangaPage(c)],
     [/^\/read\/(\d+)$/, (c) => Nexa.reader(c)], [/^\/library(?:\/(favorites|history))?$/, (c) => Nexa.views.library(c)],
     [/^\/notifications$/, (c) => Nexa.views.notifications(c)], [/^\/settings$/, (c) => Nexa.views.settings(c)],
+    [/^\/create$/, (c) => Nexa.creator.hub(c)], [/^\/create\/new$/, (c) => Nexa.creator.form(c)], [/^\/review$/, (c) => Nexa.creator.review(c)],
+    [/^\/review\/(\d+)$/, (c) => Nexa.creator.reviewOne(c)], [/^\/admins$/, (c) => Nexa.creator.admins(c)],
   ];
   const AUTH_CODES = ["NOT_MEMBER", "MAINTENANCE", "ACCOUNT_DISABLED", "INVALID_INIT_DATA", "REGISTRATION_CLOSED"];
 
@@ -135,8 +176,11 @@
     location.replace("#/");
   }
   function onBack() {
+    const bg = document.querySelector(".sheet-bg.show");                       // a bottom sheet is open: the back button closes it first
+    if (bg) return bg.click();
     const btn = document.querySelector(".reader-bar.top .icon-btn");
     if (btn) return btn.click();
+    if (typeof Nexa.beforeBack === "function" && Nexa.beforeBack()) return;    // a screen with unsaved work may keep the user on the page
     goBack();
   }
 
@@ -196,9 +240,14 @@
       const h0 = location.hash;
       if (!h0 || h0 === "#" || h0 === "#/" || h0.startsWith("#tgWebApp")) { history.replaceState(null, "", location.pathname); location.hash = `#/manga/${qm}`; }
     }
+    const goParam = new URLSearchParams(location.search).get("go");               // bot button "Ouvrir" for administrators
+    if (goParam === "review" && state.user && state.user.is_moderator && (!location.hash || location.hash === "#/" || location.hash.startsWith("#tgWebApp"))) {
+      history.replaceState(null, "", location.pathname); location.hash = "#/review";
+    }
     if (tg && tg.BackButton) { tg.BackButton.offClick && tg.BackButton.offClick(onBack); tg.BackButton.onClick(onBack); }
-    window.removeEventListener("hashchange", navigate);
-    window.addEventListener("hashchange", navigate);
+    stack.length = 0; track();
+    window.removeEventListener("hashchange", Nexa.shell.onHash);
+    window.addEventListener("hashchange", Nexa.shell.onHash);
     await navigate();
     endSplash();
   }
