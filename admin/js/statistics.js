@@ -1926,6 +1926,14 @@ const StatisticsModule = (() => {
 
         }
 
+        if(minutes < 1){
+
+            return `${Math.round(
+                minutes * 60
+            )} s`;
+
+        }
+
         if(minutes < 60){
 
             return `${Math.round(
