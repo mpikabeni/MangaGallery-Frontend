@@ -21,7 +21,8 @@
   function applyPrefs(prefs) {
     S.prefs = prefs || {};
     if (S.prefs.language && S.prefs.language !== I18n.pref()) I18n.setQuiet(S.prefs.language);
-    if (S.prefs.theme && S.prefs.theme !== Theme.pref()) Theme.setQuiet(S.prefs.theme);
+    // A theme picked on this device (in the app or in the admin) that the server has not received yet must not be overwritten by the older server copy.
+    if (S.prefs.theme && S.prefs.theme !== Theme.pref() && !Theme.isDirty()) Theme.setQuiet(S.prefs.theme);
   }
 
   async function load(user) {
@@ -37,7 +38,10 @@
       if (!Object.keys(server).length) { // first sign-in with the new backend: push what this device had
         const local = { language: I18n.pref(), theme: Theme.pref() };
         savePrefs(local);
-      } else applyPrefs(server);
+      } else {
+        applyPrefs(server);
+        if (Theme.isDirty()) savePrefs({ theme: Theme.pref() });   // local choice not synced yet: send it now
+      }
     }
     S.loaded = true;
     cacheSave();
@@ -90,16 +94,28 @@
   }
 
   // ---- preferences (language / theme / reader mode), synced
-  let prefTimer;
+  let prefTimer, prefPending = false;
+  async function sendPrefs(keepalive) {
+    clearTimeout(prefTimer);
+    if (!prefPending) return;
+    prefPending = false;
+    const sent = { ...S.prefs };
+    try {
+      await Api.put("/library/prefs", sent, { keepalive: !!keepalive });
+      if (sent.theme === Theme.pref()) Theme.markSynced();
+    } catch (_) { prefPending = true; }   // stays "dirty": retried by the next save or at the next launch
+  }
   function savePrefs(partial) {
     S.prefs = { ...S.prefs, ...partial };
     cacheSave();
+    prefPending = true;
     clearTimeout(prefTimer);
-    prefTimer = setTimeout(() => Api.put("/library/prefs", S.prefs).catch(() => {}), 500);
+    prefTimer = setTimeout(() => sendPrefs(false), 500);
   }
 
-  document.addEventListener("visibilitychange", () => { if (document.hidden) flush(true); });
-  addEventListener("pagehide", () => flush(true));
+  // leaving the page within 500 ms of a choice must not lose it
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { flush(true); sendPrefs(true); } });
+  addEventListener("pagehide", () => { flush(true); sendPrefs(true); });
 
   window.Store = { S, load, isFav, favList, toggleFav, clearFavorites, histList, entry, queueProgress, flush, removeHistory, clearHistory,
     refreshSummary, savePrefs, prefs: () => S.prefs };

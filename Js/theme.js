@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   const KEY = "nexa:theme";
+  const DIRTY = "nexa:theme:dirty";   // "1" while the chosen theme has not reached the server yet (local choice wins over the server copy)
   const THEMES = [
     { id: "nexa",   colors: ["#0b0b14", "#7c5cff", "#22d3ee"] },
     { id: "light",  colors: ["#f4f5fb", "#6246ea", "#0ea5c6"] },
@@ -30,11 +31,14 @@
     if (tg) { try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); tg.setBottomBarColor && tg.setBottomBarColor(bg); } catch (_) {} }
   }
   function store(p) { try { localStorage.setItem(KEY, p); } catch (_) {} }
+  function isDirty() { try { return localStorage.getItem(DIRTY) === "1"; } catch (_) { return false; } }
+  function markDirty() { try { localStorage.setItem(DIRTY, "1"); } catch (_) {} }
+  function markSynced() { try { localStorage.removeItem(DIRTY); } catch (_) {} }
   /** Set from the server (no echo back, no animation). */
   function setQuiet(p) { store(p); apply(); }
   /** User action: animated circular reveal from the tap point when the browser supports it. */
   function set(p, ev, after) {
-    store(p);
+    store(p); markDirty();
     const run = () => { apply(); if (after) after(); };
     if (document.startViewTransition && !reduce) {
       const x = ev && ev.clientX != null ? ev.clientX : innerWidth / 2, y = ev && ev.clientY != null ? ev.clientY : innerHeight / 2;
@@ -46,5 +50,5 @@
   }
 
   apply();
-  window.Theme = { THEMES, pref, set, setQuiet, apply, onChange: null };
+  window.Theme = { THEMES, pref, set, setQuiet, apply, isDirty, markSynced, onChange: null };
 })();

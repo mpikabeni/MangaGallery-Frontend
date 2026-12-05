@@ -133,8 +133,14 @@
     const pagesStatus = h("div", { class: "drop-status" });
     const thumbs = h("div", { class: "thumbs" });
     const pagesBox = h("button", { class: "drop pages-drop", type: "button", onclick: () => pagesFile.click() }, icon("upload"), h("span", { text: T("f_pick_pages") }));
+    const clearPages = h("button", { class: "btn", type: "button", style: "display:none;margin-top:8px", onclick: () => {
+      if (st.busy || !st.pages.length) return;
+      const urls = st.pages; st.pages = []; urls.forEach((u) => uploaded.delete(u));
+      Api.post("/submissions/discard", { urls }, { retries: 0 }).catch(() => {}); paintPages();
+    } }, icon("trash"), T("f_clear_pages"));
     const paintPages = () => {
-      pagesBox.replaceChildren(icon("upload"), h("span", { text: st.pages.length ? T("f_change") : T("f_pick_pages") }));
+      clearPages.style.display = st.pages.length ? "" : "none";
+      pagesBox.replaceChildren(icon("upload"), h("span", { text: st.pages.length ? T("f_add_more") : T("f_pick_pages") }));
       const tiles = st.pages.slice(0, 12).map((u) => h("span", { class: "tmb" }, h("img", { src: safeImg(u), alt: "", loading: "lazy", referrerpolicy: "no-referrer" })));
       if (st.pages.length > 12) tiles.push(h("span", { class: "tmb more", text: "+" + (st.pages.length - 12) }));
       thumbs.replaceChildren(...tiles);
@@ -159,8 +165,15 @@
           pagesStatus.textContent = T("f_converting", { n: job.done || 0 });
           if (Date.now() - t0 > 600000) throw new Api.ApiError(T("upload_error"), 504);
         }
-        if (st.pages.length) { st.pages.forEach((u) => uploaded.delete(u)); Api.post("/submissions/discard", { urls: st.pages }, { retries: 0 }).catch(() => {}); }
-        st.pages = job.pages || []; st.pages.forEach((u) => uploaded.add(u)); haptic("success");
+        // new files are ADDED after the pages already sent (a second pick no longer throws the first one away)
+        const added = job.pages || [], max = info.max_pages || 0;
+        const room = max ? Math.max(0, max - st.pages.length) : added.length;
+        if (added.length > room) {   // over the limit: keep what fits and release the rest
+          const extra = added.slice(room); extra.forEach((u) => uploaded.delete(u));
+          Api.post("/submissions/discard", { urls: extra }, { retries: 0 }).catch(() => {});
+          toast(T("f_too_many", { n: max }));
+        }
+        st.pages = st.pages.concat(added.slice(0, room)); added.slice(0, room).forEach((u) => uploaded.add(u)); haptic("success");
       } catch (e) { haptic("error"); toast(errMsg(e, T("upload_error"))); pagesStatus.textContent = ""; }
       st.busy--; pagesBox.removeAttribute("disabled"); if (alive()) paintPages();
     });
@@ -186,7 +199,7 @@
     S.render(S.page({ title: T("new_work"), back: "#/create", body: h("div", { class: "form" },
       field(T("f_title"), title), field(T("f_desc"), desc), field(T("f_type"), typeSeg), field(T("f_category"), chips),
       field(T("f_cover"), coverBox, coverFile),
-      field(T("f_pages"), pagesBox, pagesFile, pagesStatus, thumbs, h("small", { class: "muted", text: T("f_hint_pages", { n: info.max_pages }) })),
+      field(T("f_pages"), pagesBox, pagesFile, pagesStatus, thumbs, clearPages, h("small", { class: "muted", text: T("f_hint_pages", { n: info.max_pages }) })),
       field(T("f_chapter_title"), chapTitle), h("div", { style: "margin-top:8px" }, send)) }), { tab: null });
   }
 
