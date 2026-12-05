@@ -150,30 +150,45 @@
     pagesFile.addEventListener("change", async () => {
       const files = [...(pagesFile.files || [])]; pagesFile.value = "";
       if (!files.length) return;
+      // Many photos easily weigh more than the server accepts in ONE request (60 MB): send them in several lots, in order.
+      const isImg = (f) => /^image\//.test(f.type) || /\.(jpe?g|jfif|png|webp|gif|bmp)$/i.test(f.name);
+      if (files.every(isImg)) files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      const groups = []; let cur = [], size = 0;
+      files.forEach((f) => {
+        if (cur.length && (size + f.size > 40 * 1048576 || cur.length >= 60)) { groups.push(cur); cur = []; size = 0; }
+        cur.push(f); size += f.size;
+      });
+      if (cur.length) groups.push(cur);
       st.busy++; pagesBox.setAttribute("disabled", "");
       try {
-        const fd = new FormData(); files.forEach((f) => fd.append("files", f, f.name));
-        pagesStatus.classList.remove("ok"); pagesStatus.textContent = T("f_sending");
-        const r = await Api.upload("/submissions/pages", fd, { onProgress: (k) => { pagesStatus.textContent = T("f_sending") + " " + Math.round(k * 100) + "%"; } });
-        const t0 = Date.now(); let job;
-        for (;;) {
-          await new Promise((res) => setTimeout(res, 1400));
-          if (!alive()) return;
-          job = await Api.get(`/submissions/jobs/${r.job_id}`, null, { retries: 3 });
-          if (job.status === "done") break;
-          if (job.status === "error") throw new Api.ApiError(job.error || T("upload_error"), 400);
-          pagesStatus.textContent = T("f_converting", { n: job.done || 0 });
-          if (Date.now() - t0 > 600000) throw new Api.ApiError(T("upload_error"), 504);
+        for (let g = 0; g < groups.length; g++) {
+          const tag = groups.length > 1 ? ` (${g + 1}/${groups.length})` : "";
+          const fd = new FormData(); groups[g].forEach((f) => fd.append("files", f, f.name));
+          pagesStatus.classList.remove("ok"); pagesStatus.textContent = T("f_sending") + tag;
+          const r = await Api.upload("/submissions/pages", fd, { timeout: 600000, onProgress: (k) => { pagesStatus.textContent = T("f_sending") + tag + " " + Math.round(k * 100) + "%"; } });
+          const t0 = Date.now(); let job;
+          for (;;) {
+            await new Promise((res) => setTimeout(res, 1400));
+            if (!alive()) return;
+            job = await Api.get(`/submissions/jobs/${r.job_id}`, null, { retries: 3 });
+            if (job.status === "done") break;
+            if (job.status === "error") throw new Api.ApiError(job.error || T("upload_error"), 400);
+            pagesStatus.textContent = T("f_converting", { n: job.done || 0 }) + tag;
+            if (Date.now() - t0 > 600000) throw new Api.ApiError(T("upload_error"), 504);
+          }
+          // new files are ADDED after the pages already sent (a second pick no longer throws the first one away)
+          const added = job.pages || [], max = info.max_pages || 0;
+          const room = max ? Math.max(0, max - st.pages.length) : added.length;
+          if (added.length > room) {   // over the limit: keep what fits and release the rest
+            const extra = added.slice(room);
+            Api.post("/submissions/discard", { urls: extra }, { retries: 0 }).catch(() => {});
+            toast(T("f_too_many", { n: max }));
+          }
+          st.pages = st.pages.concat(added.slice(0, room)); added.slice(0, room).forEach((u) => uploaded.add(u));
+          if (alive()) paintPages();
+          if (added.length > room) break;
         }
-        // new files are ADDED after the pages already sent (a second pick no longer throws the first one away)
-        const added = job.pages || [], max = info.max_pages || 0;
-        const room = max ? Math.max(0, max - st.pages.length) : added.length;
-        if (added.length > room) {   // over the limit: keep what fits and release the rest
-          const extra = added.slice(room); extra.forEach((u) => uploaded.delete(u));
-          Api.post("/submissions/discard", { urls: extra }, { retries: 0 }).catch(() => {});
-          toast(T("f_too_many", { n: max }));
-        }
-        st.pages = st.pages.concat(added.slice(0, room)); added.slice(0, room).forEach((u) => uploaded.add(u)); haptic("success");
+        haptic("success");
       } catch (e) { haptic("error"); toast(errMsg(e, T("upload_error"))); pagesStatus.textContent = ""; }
       st.busy--; pagesBox.removeAttribute("disabled"); if (alive()) paintPages();
     });
