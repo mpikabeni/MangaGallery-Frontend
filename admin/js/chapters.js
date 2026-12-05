@@ -99,42 +99,55 @@ function uploadError(message) {
   box.classList.toggle("hidden", !message);
 }
 
-/* 1) send the files (progress bar)  2) the server converts the pages in the background: poll until done / error. */
+/* 1) send the files (progress bar)  2) the server converts the pages in the background: poll until done / error.
+ * A server request holds 150 MB at most: a big selection is cut into lots (kept in order), sent one after the other, and the pages are added as each lot is ready. */
+const LOT_BYTES = 100 * 1024 * 1024;
 async function uploadFiles(fileList) {
-  const files = [...(fileList || [])];
+  let files = [...(fileList || [])];
   if (!files.length) return;
+  if (files.every((f) => IMG_RE.test(f.name))) files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const lots = []; let cur = [], lotSize = 0;
+  files.forEach((f) => { if (cur.length && lotSize + f.size > LOT_BYTES) { lots.push(cur); cur = []; lotSize = 0; } cur.push(f); lotSize += f.size; });
+  if (cur.length) lots.push(cur);
   const bar = $("upload-bar"), box = $("upload-progress"), label = $("upload-label"), zone = $("dropzone");
   const size = files.reduce((n, f) => n + f.size, 0);
-  const fd = new FormData(); files.forEach((f) => fd.append("files", f)); fd.append("quality", $("chapter-quality").value);
   uploadError("");
   box.classList.remove("hidden"); zone.classList.add("busy"); bar.classList.remove("indeterminate"); bar.style.width = "0%";
-  label.textContent = `Envoi de ${files.length} fichier(s) · ${(size / 1048576).toFixed(1)} Mo…`;
+  let total = 0, stored = 0, skipped = 0;
   try {
-    const start = await api.upload("/api/uploads/chapter", fd, (p) => {
-      bar.style.width = Math.round(p * 100) + "%";
-      label.textContent = p < 1 ? `Envoi… ${Math.round(p * 100)} %` : "Fichier reçu, démarrage du traitement…";
-    });
-    bar.classList.add("indeterminate");
-    let fails = 0, last = -1, lastMove = Date.now();
-    for (;;) {
-      await sleep(1500);
-      let job;
-      try { job = await api.get(`/api/uploads/jobs/${start.job_id}`); fails = 0; }
-      catch (e) { if (++fails >= 6) throw new Error("Le serveur ne répond plus. Réessaie dans un instant."); continue; }
-      if (job.status === "done") {
-        pageUrls = pageUrls.concat(job.pages); job.pages.forEach((u) => unsaved.add(u));
-        renderPreview();
-        showSuccess(`${job.count} page(s) ajoutée(s) · ${mo(size)} envoyés → ${mo(job.bytes || 0)} stockés.` + (job.skipped && job.skipped.length ? ` ${job.skipped.length} ignorée(s).` : ""));
-        break;
+    for (let g = 0; g < lots.length; g++) {
+      const part = lots[g], tag = lots.length > 1 ? ` · lot ${g + 1}/${lots.length}` : "";
+      const fd = new FormData(); part.forEach((f) => fd.append("files", f)); fd.append("quality", $("chapter-quality").value);
+      bar.classList.remove("indeterminate"); bar.style.width = "0%";
+      label.textContent = `Envoi de ${part.length} fichier(s) · ${(part.reduce((n, f) => n + f.size, 0) / 1048576).toFixed(1)} Mo…${tag}`;
+      const start = await api.upload("/api/uploads/chapter", fd, (p) => {
+        bar.style.width = Math.round(p * 100) + "%";
+        label.textContent = (p < 1 ? `Envoi… ${Math.round(p * 100)} %` : "Fichier reçu, démarrage du traitement…") + tag;
+      });
+      bar.classList.add("indeterminate");
+      let fails = 0, last = -1, lastMove = Date.now();
+      for (;;) {
+        await sleep(1500);
+        let job;
+        try { job = await api.get(`/api/uploads/jobs/${start.job_id}`); fails = 0; }
+        catch (e) { if (++fails >= 6) throw new Error("Le serveur ne répond plus. Réessaie dans un instant."); continue; }
+        if (job.status === "done") {
+          pageUrls = pageUrls.concat(job.pages); job.pages.forEach((u) => unsaved.add(u));
+          total += job.count; stored += job.bytes || 0; skipped += (job.skipped || []).length;
+          renderPreview();
+          break;
+        }
+        if (job.status === "error") throw new Error(job.error || "Le traitement a échoué.");
+        if (job.done !== last) { last = job.done; lastMove = Date.now(); }
+        label.textContent = (job.done ? `Traitement… ${job.done} page(s) prête(s)` : "Traitement du fichier sur le serveur (les gros PDF prennent un peu de temps)…") + tag;
+        if (Date.now() - lastMove > 10 * 60 * 1000) throw new Error("Le traitement est trop long. Réessaie avec un fichier plus léger.");
       }
-      if (job.status === "error") throw new Error(job.error || "Le traitement a échoué.");
-      if (job.done !== last) { last = job.done; lastMove = Date.now(); }
-      label.textContent = job.done ? `Traitement… ${job.done} page(s) prête(s)` : "Traitement du fichier sur le serveur (les gros PDF prennent un peu de temps)…";
-      if (Date.now() - lastMove > 10 * 60 * 1000) throw new Error("Le traitement est trop long. Réessaie avec un fichier plus léger.");
     }
+    showSuccess(`${total} page(s) ajoutée(s) · ${mo(size)} envoyés → ${mo(stored)} stockés.` + (skipped ? ` ${skipped} ignorée(s).` : ""));
   } catch (e) {
     console.error(e);
-    const msg = e.message || "Envoi impossible.";
+    const done = total ? ` (${total} page(s) déjà ajoutée(s) avant l'erreur.)` : "";
+    const msg = (e.message || "Envoi impossible.") + done;
     uploadError(msg); showError(msg);          // the red message stays in the window until the next attempt
   } finally { box.classList.add("hidden"); zone.classList.remove("busy"); bar.classList.remove("indeterminate"); }
 }
@@ -228,7 +241,7 @@ async function deleteChapter(id) {
 /* ================= Plusieurs chapitres : un fichier (PDF, CBZ, ZIP, CBT) = un chapitre, envoyés un par un ================= */
 const batch = { rows: [], existing: new Map(), running: false, stop: false };
 const retry = (r) => r.state === "wait" || r.state === "bad";      // a failed file can be sent again
-const IMG_RE = /\.(jpe?g|png|webp|gif|bmp)$/i;
+const IMG_RE = /\.(jpe?g|jfif|jpe|png|webp|gif|bmp|tiff?)$/i;
 const NUM_RE = /(?:^|[^a-zà-ÿ])(?:chapitres?|chapters?|chap|ch|episodes?|ep|c|#)[\s._-]*0*(\d+(?:[.,]\d+)?)/i;
 
 function guessNumber(name) {
