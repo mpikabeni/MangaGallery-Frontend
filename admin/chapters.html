@@ -115,7 +115,7 @@ href="css/chapters.css">
           <i data-lucide="upload-cloud"></i>
           <strong>Téléverser les pages</strong>
           <span>PDF, CBZ, ZIP, CBT ou images. Tout est converti en WebP, plus léger pour la base. Plusieurs fichiers ici = <b>un seul</b> chapitre (un fichier par chapitre : « Plusieurs chapitres »).</span>
-          <input type="file" id="chapter-files" multiple accept=".pdf,.cbz,.cbr,.zip,.cbt,.tar,image/*" hidden>
+          <input type="file" id="chapter-files" multiple hidden>
         </div>
         <div id="upload-progress" class="upload-progress hidden"><div class="bar"><i id="upload-bar"></i></div><span id="upload-label"></span></div>
         <div id="upload-error" class="upload-error hidden" role="alert"></div>
@@ -156,7 +156,7 @@ href="css/chapters.css">
     <div id="batch-dropzone" class="dropzone" tabindex="0" role="button">
       <i data-lucide="upload-cloud"></i><strong>Choisir les fichiers des chapitres</strong>
       <span>Sélectionne-les tous d'un coup (Ctrl / Maj) ou glisse-les ici. Ils sont envoyés en parallèle.</span>
-      <input type="file" id="batch-files" multiple accept=".pdf,.cbz,.cbr,.zip,.cbt,.tar,image/*" hidden>
+      <input type="file" id="batch-files" multiple hidden>
     </div>
     <div class="batch-table-wrap"><table class="admin-table batch-table"><thead><tr><th>Fichier</th><th>N°</th><th>Taille</th><th>État</th><th></th></tr></thead>
       <tbody id="batch-rows"><tr><td colspan="5" class="loading-row">Aucun fichier choisi.</td></tr></tbody></table></div>
