@@ -58,7 +58,7 @@
         scrub.style.setProperty("--v", (total > 1 ? ((pageNo - 1) / (total - 1)) * 100 : 100) + "%");
         prog.style.width = (total > 1 ? ((pageNo - 1) / (total - 1)) * 100 : 100) + "%";
         if (total) Store.queueProgress(manga, ch, pageNo, total);
-        if (total && pageNo >= total) rate.load();
+        if (total && pageNo >= total) (window.Store ? Store.flush() : Promise.resolve()).then(() => rate.load(), () => rate.load());   // progress first, so the box knows the chapter is finished
       }
       scrub.addEventListener("input", () => api.goTo(Number(scrub.value) - 1));
 

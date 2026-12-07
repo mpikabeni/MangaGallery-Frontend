@@ -187,7 +187,13 @@
     const clear = h("button", { class: "link hidden", type: "button", text: T("rating_remove") });
     const picker = starPicker(0, async (n) => {
       if (busy) return;
-      if (st && st.can_rate === false && !st.mine) { haptic("error"); return toast(T("rating_need_read")); }
+      if (st && st.can_rate === false && !st.mine) {
+        // the "chapter finished" progress may not have reached the server when the box was loaded: send it, ask again, then decide
+        busy = true;
+        try { if (window.Store) await Store.flush(); st = await Api.get(`/ratings/manga/${manga.id}`); } catch (_) { /* keep the last answer */ }
+        busy = false;
+        if (st && st.can_rate === false && !st.mine) { paint(); haptic("error"); return toast(T("rating_need_read")); }
+      }
       busy = true; picker.set(n); haptic("select");
       const before = st;
       try {
