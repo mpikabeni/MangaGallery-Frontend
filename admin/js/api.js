@@ -21,10 +21,21 @@
     const headers = Object.assign({ Accept: "application/json" }, options.headers || {});
     if (options.body !== undefined && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
     if (tok) headers.Authorization = "Bearer " + tok;
-    const res = await fetch(BASE + "/" + norm(path), Object.assign({}, options, { headers }));
-    let body = {};
-    try { body = await res.json(); } catch (_) {}
-    return { res, body };
+    // Lectures et connexion : 45 s maximum par essai, puis nouvel essai (serveur en veille). Les envois ne sont jamais rejoués.
+    const safe = !options.method || options.method === "GET" || norm(path).startsWith("auth/");
+    for (let attempt = 0; ; attempt++) {
+      const ctl = safe ? new AbortController() : null;
+      const timer = ctl && setTimeout(() => ctl.abort(), 45000);
+      try {
+        const res = await fetch(BASE + "/" + norm(path), Object.assign({}, options, { headers }, ctl && { signal: ctl.signal }));
+        let body = {};
+        try { body = await res.json(); } catch (_) {}
+        if (!(safe && attempt < 2 && [502, 503, 504].includes(res.status) && !body.message)) return { res, body };
+      } catch (_) {
+        if (!safe || attempt >= 2) throw new Error("Le serveur ne répond pas. Vérifie ta connexion, puis réessaie.");
+      } finally { clearTimeout(timer); }
+      await new Promise((r) => setTimeout(r, 3000 * (attempt + 1)));
+    }
   }
 
   let refreshing = null;
