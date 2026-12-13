@@ -47,6 +47,29 @@
     return data;
   }
 
+  /* ---- hors ligne : la dernière réponse connue de chaque page est gardée sur l'appareil, par compte Telegram. */
+  let offline = false;
+  const PREFIX = "nexa:api:";
+  const tgUid = () => (window.Telegram && Telegram.WebApp && Telegram.WebApp.initDataUnsafe && Telegram.WebApp.initDataUnsafe.user && Telegram.WebApp.initDataUnsafe.user.id) || 0;
+  const isDown = (e) => !!e && (e.code === "NETWORK" || (e.status >= 500 && !e.code));
+  const cacheable = (p) => !/^\/?(auth|users|submissions\/moderators|system|settings)/.test(p);
+  const cacheKey = (p, params) => `${PREFIX}${tgUid()}:${p}?${JSON.stringify(params || {})}`;
+  function cacheKeys() { try { return Object.keys(localStorage).filter((k) => k.startsWith(PREFIX)); } catch (_) { return []; } }
+  function cacheRead(key) { try { const c = JSON.parse(localStorage.getItem(key) || "null"); return c ? c.d : undefined; } catch (_) { return undefined; } }
+  function cacheWrite(key, data) {
+    try {
+      const text = JSON.stringify({ t: Date.now(), d: data });
+      if (text.length > 200000) return;
+      const keys = cacheKeys();
+      if (keys.length >= 80 && !keys.includes(key)) {
+        const at = (k) => { try { return JSON.parse(localStorage.getItem(k)).t || 0; } catch (_) { return 0; } };
+        keys.sort((a, b) => at(a) - at(b)).slice(0, 20).forEach((k) => localStorage.removeItem(k));
+      }
+      localStorage.setItem(key, text);
+    } catch (_) { cacheKeys().forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} }); }
+  }
+  const wipeCache = () => cacheKeys().forEach((k) => { try { localStorage.removeItem(k); } catch (_) {} });
+
   async function raw(method, path, opts = {}) {
     const retries = opts.retries != null ? opts.retries : (method === "POST" ? 0 : 2);
     let flagged = false;
@@ -55,7 +78,7 @@
       for (let i = 0; ; i++) {
         try { return await once(method, path, opts); }
         catch (e) {
-          const transient = e.code === "NETWORK" || [502, 503, 504].includes(e.status);
+          const transient = e.code === "NETWORK" || ([502, 503, 504].includes(e.status) && !e.code);
           if (!transient || i >= retries) throw e;
           if (!flagged) { flagged = true; slow++; wake(true); }
           await sleep(1200 * (i + 1));
@@ -99,6 +122,24 @@
   }
 
   async function request(method, path, opts = {}) {
+    const key = method === "GET" && cacheable(path) ? cacheKey(path, opts.params) : null;
+    if (offline) {   // pas d'attente inutile : on répond tout de suite avec ce que l'appareil connaît
+      const saved = key ? cacheRead(key) : undefined;
+      if (saved !== undefined) return saved;
+      throw new ApiError("network", 0, "NETWORK");
+    }
+    try {
+      const data = await send(method, path, opts);
+      if (key) cacheWrite(key, data);
+      return data;
+    } catch (e) {
+      const saved = key && isDown(e) ? cacheRead(key) : undefined;
+      if (saved !== undefined) return saved;
+      throw e;
+    }
+  }
+
+  async function send(method, path, opts) {
     if (!store.get(A)) await login();
     try {
       return await raw(method, path, { ...opts, token: store.get(A) });
@@ -137,7 +178,8 @@
   }
 
   window.Api = {
-    ApiError, initData, login, upload,
+    ApiError, initData, login, upload, isDown, wipeCache,
+    setOffline: (v) => { offline = !!v; }, isOffline: () => offline,
     config: () => raw("GET", "/config"),
     me: () => request("GET", "/auth/me"),
     get: (p, params, o) => request("GET", p, { ...o, params }),

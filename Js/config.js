@@ -2,7 +2,7 @@
 window.Nexa = window.Nexa || {};
 window.NEXA_CONFIG = {
   // URL of your backend API (Render). Must end with /api
-  apiUrl: "https://mangagallery-backend-do0j.onrender.com/api",
+  apiUrl: "https://mangagallery-backend-8d98.onrender.com/api",
   version: "Finale",
   channel: "@Nexa_CG",
   channelUrl: "https://t.me/Nexa_CG",

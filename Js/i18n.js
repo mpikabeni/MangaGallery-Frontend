@@ -72,9 +72,9 @@
       creator_title: "Publie ton œuvre", creator_locked_body: "Invite {n} personnes avec ton lien pour débloquer la publication.", creator_progress: "{a}/{b} invités",
       creator_unlocked: "Publication débloquée", creator_unlocked_body: "Envoie ton manga, webtoon ou BD : un administrateur le valide avant sa mise en ligne.",
       creator_open: "Publier", creator_share: "Partager mon lien", creator_copy: "Copier le lien", link_copied: "Lien copié", no_link: "Le lien n'est pas encore disponible.",
-      role_owner: "Administrateur", role_mod: "Co-admin", role_creator: "Créateur", stats_invited: "Invités",
+      role_owner: "Propriétaire", role_admin: "Administrateur", role_mod: "Modérateur", role_creator: "Créateur", offline_msg: "Hors ligne · reconnexion…", back_online: "De nouveau en ligne", offline_title: "Page non disponible hors ligne", offline_body: "Elle s'affichera dès que le serveur répondra.", stats_invited: "Invités",
       g_create: "Créateur", g_admin: "Administration", g_prefs: "Préférences", admin_panel: "Panneau d'administration",
-      review_title: "Œuvres à valider", admins_title: "Co-administrateurs", admins_row: "Gérer les administrateurs",
+      review_title: "Œuvres à valider", admins_title: "Administrateurs", admins_row: "Gérer les administrateurs",
       create_hub_title: "Publier une œuvre", how_title: "Comment ça marche", how_1: "Partage ton lien de parrainage", how_2: "{n} personnes rejoignent grâce à ton lien", how_3: "Envoie ton œuvre : un administrateur la valide",
       my_works: "Mes œuvres", no_works: "Aucune œuvre pour l'instant", new_work: "Nouvelle œuvre", status_pending: "En attente", status_approved: "Publiée", status_rejected: "Refusée",
       reject_reason_is: "Motif : {r}", recent_invited: "Derniers invités", open_work: "Voir l'œuvre", work_delete_confirm: "Supprimer cette œuvre et ses images ?",
@@ -86,8 +86,8 @@
       tab_pending: "À valider", tab_approved: "Acceptées", tab_rejected: "Refusées", approve: "Accepter", reject: "Refuser", reject_ask: "Motif du refus (facultatif)", reject_send: "Refuser l'œuvre",
       approved_ok: "Œuvre publiée", rejected_ok: "Œuvre refusée", review_empty_title: "Rien à valider", review_empty_body: "Les œuvres envoyées par les membres apparaîtront ici.",
       by_author: "Par {name}", pages_n: "{n} pages", review_pages: "Pages", already_done: "Cette œuvre a déjà été examinée.",
-      admin_add_ph: "@pseudo ou identifiant Telegram", admin_add: "Ajouter", admin_added: "Administrateur ajouté", admin_removed: "Administrateur retiré", admins_empty: "Aucun co-administrateur pour l'instant",
-      admins_hint: "Un co-administrateur peut valider ou refuser les œuvres des membres. Seul toi peux en ajouter ou en retirer. La personne doit avoir ouvert Manga Gallery FR au moins une fois.",
+      admin_add_ph: "@pseudo ou identifiant Telegram", admin_add: "Ajouter", admin_added: "Administrateur ajouté", admin_removed: "Administrateur retiré", admins_empty: "Aucun administrateur ajouté pour l'instant",
+      admins_hint: "Administrateur : accès à toute l'administration. Modérateur : valide ou refuse les œuvres des membres. Seul toi peux les ajouter ou les retirer. La personne doit avoir ouvert Manga Gallery FR au moins une fois.",
       admin_remove_confirm: "Retirer ce co-administrateur ?", upload_error: "Envoi impossible. Réessaie.", greet_sub: "Qu'est-ce qu'on lit aujourd'hui ?", cat_title: "Par genre", my_stats: "Mes stats",
       tagline_home: "Lis. Découvre. Partage.", no_comments_yet: "Aucun commentaire pour le moment",
     },
@@ -161,9 +161,9 @@
       creator_title: "Publish your work", creator_locked_body: "Invite {n} people with your link to unlock publishing.", creator_progress: "{a}/{b} invited",
       creator_unlocked: "Publishing unlocked", creator_unlocked_body: "Send your manga, webtoon or comic: an administrator reviews it before it goes live.",
       creator_open: "Publish", creator_share: "Share my link", creator_copy: "Copy link", link_copied: "Link copied", no_link: "The link is not available yet.",
-      role_owner: "Administrator", role_mod: "Co-admin", role_creator: "Creator", stats_invited: "Invited",
+      role_owner: "Owner", role_admin: "Administrator", role_mod: "Moderator", role_creator: "Creator", offline_msg: "Offline · reconnecting…", back_online: "Back online", offline_title: "Page not available offline", offline_body: "It will show as soon as the server answers.", stats_invited: "Invited",
       g_create: "Creator", g_admin: "Administration", g_prefs: "Preferences", admin_panel: "Admin panel",
-      review_title: "Works to review", admins_title: "Co-administrators", admins_row: "Manage administrators",
+      review_title: "Works to review", admins_title: "Administrators", admins_row: "Manage administrators",
       create_hub_title: "Publish a work", how_title: "How it works", how_1: "Share your referral link", how_2: "{n} people join through your link", how_3: "Send your work: an administrator reviews it",
       my_works: "My works", no_works: "No works yet", new_work: "New work", status_pending: "Pending", status_approved: "Published", status_rejected: "Rejected",
       reject_reason_is: "Reason: {r}", recent_invited: "Latest invited", open_work: "View work", work_delete_confirm: "Delete this work and its images?",
@@ -175,8 +175,8 @@
       tab_pending: "To review", tab_approved: "Approved", tab_rejected: "Rejected", approve: "Approve", reject: "Reject", reject_ask: "Reason for rejection (optional)", reject_send: "Reject the work",
       approved_ok: "Work published", rejected_ok: "Work rejected", review_empty_title: "Nothing to review", review_empty_body: "Works sent by members will show up here.",
       by_author: "By {name}", pages_n: "{n} pages", review_pages: "Pages", already_done: "This work has already been reviewed.",
-      admin_add_ph: "@username or Telegram id", admin_add: "Add", admin_added: "Administrator added", admin_removed: "Administrator removed", admins_empty: "No co-administrators yet",
-      admins_hint: "A co-administrator can approve or reject the works sent by members. Only you can add or remove them. The person must have opened Manga Gallery FR at least once.",
+      admin_add_ph: "@username or Telegram id", admin_add: "Add", admin_added: "Administrator added", admin_removed: "Administrator removed", admins_empty: "No administrators added yet",
+      admins_hint: "Administrator: full admin panel. Moderator: approves or rejects members' works. Only you can add or remove them. The person must have opened Manga Gallery FR at least once.",
       admin_remove_confirm: "Remove this co-administrator?", upload_error: "Upload failed. Try again.", greet_sub: "What are we reading today?", cat_title: "By genre", my_stats: "My stats",
       tagline_home: "Read. Discover. Share.", no_comments_yet: "No comments yet",
     },
@@ -188,7 +188,11 @@
   function detect() {
     const code = ((window.Telegram && Telegram.WebApp && Telegram.WebApp.initDataUnsafe && Telegram.WebApp.initDataUnsafe.user
       && Telegram.WebApp.initDataUnsafe.user.language_code) || navigator.language || "fr").toLowerCase();
-    return code.startsWith("fr") ? "fr" : "en";
+    if (code.startsWith("fr")) return "fr";
+    if (code.startsWith("en")) return "en";
+    let fallback = "";   // autre langue : la « langue par défaut » choisie dans l'administration
+    try { fallback = localStorage.getItem("nexa:deflang") || ""; } catch (_) {}
+    return fallback === "fr" ? "fr" : "en";
   }
   function pref() { try { return localStorage.getItem(PREF_KEY) || "auto"; } catch (_) { return "auto"; } }
   function apply() {

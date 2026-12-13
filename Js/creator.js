@@ -285,12 +285,13 @@
   /* ================================================================== co-administrators (owner) */
   async function admins(ctx) {
     const S = sh();
-    if (!(S.state.user && S.state.user.is_admin)) return S.replaceRoute("#/");
+    if (!(S.state.user && S.state.user.is_owner)) return S.replaceRoute("#/");
     const list = h("div", { class: "list" });
     const input = h("input", { type: "text", placeholder: T("admin_add_ph"), maxlength: "100", autocomplete: "off", autocapitalize: "off", "aria-label": T("admin_add") });
-    let items = [];
+    let items = [], level = "admin";
+    const levels = segmented([["admin", T("role_admin")], ["moderator", T("role_mod")]], level, (id) => { level = id; });
     const paint = () => list.replaceChildren(...(items.length ? items.map((u) => h("div", { class: "work-row" }, avatar(u),
-      h("div", { class: "body" }, h("b", { text: u.name }), h("small", { text: u.username ? "@" + u.username : "" })),
+      h("div", { class: "body" }, h("b", { text: u.name }), h("small", { text: [u.username ? "@" + u.username : "", T(u.level === "admin" ? "role_admin" : "role_mod")].filter(Boolean).join(" · ") })),
       h("button", { class: "icon-btn", type: "button", "aria-label": T("delete"), onclick: async () => {
         if (!(await askConfirm(T("admin_remove_confirm")))) return;
         try { await Api.del(`/submissions/moderators/${u.id}`); items = items.filter((x) => x.id !== u.id); haptic("success"); toast(T("admin_removed")); paint(); }
@@ -299,12 +300,12 @@
     const add = h("button", { class: "btn btn-primary", type: "button", onclick: async () => {
       const v = input.value.trim(); if (!v) return;
       add.setAttribute("disabled", "");
-      try { const r = await Api.post("/submissions/moderators", { user: v }, { retries: 0 }); items.push(r.user); input.value = ""; haptic("success"); toast(T("admin_added")); paint(); }
+      try { const r = await Api.post("/submissions/moderators", { user: v, level }, { retries: 0 }); items = items.filter((x) => x.id !== r.user.id).concat(r.user); input.value = ""; haptic("success"); toast(T("admin_added")); paint(); }
       catch (e) { haptic("error"); toast(errMsg(e)); }
       add.removeAttribute("disabled");
     } }, icon("plus"), T("admin_add"));
     S.render(S.page({ title: T("admins_title"), back: "#/settings", body: [h("p", { class: "muted", style: "font-size:13.5px;line-height:1.5", text: T("admins_hint") }),
-      h("div", { class: "add-row", style: "margin-top:14px" }, input, add), h("div", { style: "margin-top:18px" }, list)] }), { tab: null });
+      h("div", { style: "margin-top:14px" }, levels), h("div", { class: "add-row", style: "margin-top:10px" }, input, add), h("div", { style: "margin-top:18px" }, list)] }), { tab: null });
     try { items = (await Api.get("/submissions/moderators")).items || []; } catch (_) { items = []; }
     if (ctx.ok()) paint();
   }

@@ -507,12 +507,12 @@
     UI.creatorInfo().then((info) => {
       if (!ctx.ok()) return;
       FX.countUp(b4, info.referrals || 0, 900);
-      if (!(info.is_moderator || info.is_owner)) return;
+      if (!(info.is_moderator || info.is_admin)) return;
       staffCells.classList.remove("hidden"); staffCells.parentNode && staffCells.parentNode.classList.remove("hidden");
       staffCells.replaceChildren(...[
         info.is_moderator ? cell("inbox", T("review_title"), info.pending_review ? String(info.pending_review) : "", () => S.go("#/review")) : null,
         info.is_owner ? cell("shield", T("admins_title"), "", () => S.go("#/admins")) : null,
-        info.is_owner ? cell("settings", T("admin_panel"), "", openAdmin) : null].filter(Boolean));
+        info.is_admin ? cell("settings", T("admin_panel"), "", openAdmin) : null].filter(Boolean));
     }).catch(() => {});
 
     const langSeg = segmented([["auto", T("lang_auto")], ["fr", T("lang_fr")], ["en", T("lang_en")]], I18n.pref(), (id) => { I18n.set(id); rerender(); });
@@ -531,7 +531,7 @@
       if (!(await askConfirm(T("confirm_clear")))) return;
       try { await fn(); haptic("success"); toast(T("cleared")); } catch (_) { haptic("error"); toast(T("sync_error")); }
     });
-    const roles = [u.is_admin ? [T("role_owner"), "crown"] : u.is_moderator ? [T("role_mod"), "shield"] : null].filter(Boolean);
+    const roles = [u.is_owner ? [T("role_owner"), "crown"] : u.is_admin ? [T("role_admin"), "shield"] : u.is_moderator ? [T("role_mod"), "shield"] : null].filter(Boolean);
 
     const body = [
       h("div", { class: "pf-card" },

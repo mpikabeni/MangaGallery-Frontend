@@ -5,6 +5,7 @@
   const cfg = window.NEXA_CONFIG;
   const $root = document.getElementById("app");
   const state = { user: null, unread: 0 };
+  try { state.brand = localStorage.getItem("nexa:brand") || ""; } catch (_) {}
   let cleanups = [];
   const onLeave = (fn) => cleanups.push(fn);
 
@@ -31,7 +32,7 @@
     const bell = () => h("a", { class: "icon-btn" + (state.unread > 0 ? " ring" : ""), href: "#/notifications", "aria-label": T("notif_title") }, icon("bell"), state.unread > 0 ? h("span", { class: "dot" }) : null);
     const top = h("header", { class: "topbar" },
       back ? h("button", { class: "icon-btn", type: "button", "aria-label": T("reader_back"), onclick: () => { if (typeof Nexa.beforeBack === "function" && Nexa.beforeBack()) return; goBack(typeof back === "string" ? back : null); } }, icon("back")) : null,
-      brand ? h("div", { class: "brand" }, h("img", { src: "assets/logo-original-192.png", alt: "" }), h("div", {}, h("b", { text: "Manga Gallery FR" }), h("small", { text: T("made_by") })))
+      brand ? h("div", { class: "brand" }, h("img", { src: "assets/logo-original-192.png", alt: "" }), h("div", {}, h("b", { text: state.brand || "Manga Gallery FR" }), h("small", { text: T("made_by") })))
             : h("h1", { text: title }),
       right === "bell" ? bell() : right || null);
     return [top, h("main", {}, body)];
@@ -116,10 +117,14 @@
   }
   function authError(e) {
     endSplash();
+    if (e && ["NOT_MEMBER", "ACCOUNT_DISABLED", "REGISTRATION_CLOSED", "INVALID_INIT_DATA"].includes(e.code)) {
+      Api.wipeCache();
+      try { localStorage.removeItem(userKey()); } catch (_) {}
+    }
     const retry = { label: T("retry"), cls: "btn-primary", icon: "refresh", onClick: boot };
     switch (e && e.code) {
       case "NOT_MEMBER": return showGate(e.data);
-      case "MAINTENANCE": return screen({ title: T("maint_title"), body: T("maint_body"), buttons: [retry] });
+      case "MAINTENANCE": return screen({ title: T("maint_title"), body: (e.data && e.data.maintenance_message) || T("maint_body"), buttons: [retry] });
       case "REGISTRATION_CLOSED": return screen({ title: T("closed_title"), body: T("closed_body") });
       case "ACCOUNT_DISABLED": return screen({ title: T("disabled_title"), body: T("disabled_body") });
       case "INVALID_INIT_DATA": return screen({ title: T("tg_only_title"), body: T("tg_only_body") });
@@ -129,7 +134,48 @@
       default: return screen({ title: T("error_title"), body: T("error_body"), buttons: [retry] });
     }
   }
-  async function authenticate() { const d = await Api.login(); state.user = d.user; return d; }
+  const tgUser = () => (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || {};
+  const userKey = () => "nexa:user:" + (tgUser().id || 0);
+  function savedUser() {
+    try { const u = JSON.parse(localStorage.getItem(userKey()) || "null"); if (u) return u; } catch (_) {}
+    const t = tgUser();   // jamais connecté sur cet appareil : profil d'invité à partir de Telegram
+    return { id: 0, name: [t.first_name, t.last_name].filter(Boolean).join(" ") || t.username || "Invité", username: t.username || null, photo_url: t.photo_url || null };
+  }
+  async function authenticate() {
+    const d = await Api.login(); state.user = d.user;
+    try { localStorage.setItem(userKey(), JSON.stringify(d.user)); } catch (_) {}
+    return d;
+  }
+
+  /* ------------------------------------------------------------------ mode hors ligne */
+  let offEl = null;
+  function offlineBanner(on) {
+    if (on && !offEl) {
+      offEl = h("div", { class: "wake glass show", role: "status" }, h("span", { class: "spinner" }), h("span", { text: T("offline_msg") }));
+      document.querySelectorAll(".wake").forEach((el) => el.remove());
+      document.body.append(offEl);
+    } else if (!on && offEl) { offEl.remove(); offEl = null; }
+  }
+  async function reconnect(pending) {
+    for (;;) {
+      try { await (pending || authenticate()); break; }
+      catch (e) {
+        pending = null;
+        if (!Api.isDown(e) && e.code !== "RATE_LIMITED") { Api.setOffline(false); offlineBanner(false); return authError(e); }
+        await new Promise((r) => setTimeout(r, 10000));
+      }
+    }
+    Api.setOffline(false); offlineBanner(false); toast(T("back_online"));
+    try { await Store.load(state.user); } catch (_) {}
+    UI.dropInfo();
+    if (!/^#\/(read|create)/.test(location.hash)) navigate();   // on n'interrompt ni une lecture ni un formulaire
+  }
+  async function enterOffline(pending) {
+    state.user = savedUser();
+    Api.setOffline(true); offlineBanner(true);
+    reconnect(pending);
+    await afterAuth();
+  }
 
   /* ------------------------------------------------------------------ router */
   let navToken = 0;
@@ -165,10 +211,11 @@
         if (AUTH_CODES.includes(e.code)) return authError(e);
         if (e.code === "ADULT_REQUIRED") return Nexa.views.adultGate();
         const notFound = e.status === 404;
-        render(page({ title: T("sorry"), back: !ROOTS.has(path), body: empty("info", notFound ? T("not_found") : T("error_title"), notFound ? "" : T("error_body"),
+        const off = e.code === "NETWORK" && Api.isOffline();
+        render(page({ title: T("sorry"), back: !ROOTS.has(path), body: empty("info", notFound ? T("not_found") : off ? T("offline_title") : T("error_title"), notFound ? "" : off ? T("offline_body") : T("error_body"),
           h("div", null,
             h("button", { class: "btn btn-primary", type: "button", onclick: navigate }, icon("refresh"), T("retry")),
-            notFound ? null : h("small", { class: "credit", style: "text-align:center;margin-top:14px", text: "Code " + (e.status || e.code || "?") + " · " + String(e.message || "").slice(0, 120) }))) }),
+            notFound || off ? null : h("small", { class: "credit", style: "text-align:center;margin-top:14px", text: "Code " + (e.status || e.code || "?") + " · " + String(e.message || "").slice(0, 120) }))) }),
         { tab: ROOTS.has(path) ? (path.split("/")[1] || "home") : null });
       }
       return;
@@ -194,6 +241,7 @@
   let wakeEl;
   document.addEventListener("nexa:wake", (e) => {
     const hint = document.getElementById("splash-hint");
+    if (offEl) return;
     if (e.detail) {
       if (hint) hint.textContent = `${T("wake_msg")}\n${T("wake_slow")}`;
       if (!wakeEl) { wakeEl = h("div", { class: "wake glass", role: "status" }, h("span", { class: "spinner" }), h("span", { text: T("wake_msg") })); document.body.append(wakeEl); }
@@ -210,10 +258,10 @@
     let bot = (cfg.botUsername || "").replace(/^@/, "");
     const box = h("div", { class: "btns" });
     const paint = () => {
-      box.replaceChildren(
+      box.replaceChildren(...[   // filtre : replaceChildren(null) afficherait le mot « null »
         bot ? h("button", { class: "btn btn-primary", type: "button", onclick: () => openLink(`https://t.me/${bot}`) }, icon("send"), T("open_in_telegram")) : null,
         h("button", { class: "btn" + (bot ? "" : " btn-primary"), type: "button", onclick: () => openLink(cfg.channelUrl) }, icon("send"), T("join_channel", { channel: cfg.channel })),
-        null);
+      ].filter(Boolean));
     };
     $root.replaceChildren(h("div", { class: "screen" },
       h("img", { class: "logo", src: "assets/logo-original.png", alt: "Manga Gallery" }),
@@ -255,7 +303,17 @@
     if (tg) { try { tg.ready(); tg.expand(); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (_) {} }
     Theme.apply(); I18n.apply();
     if (!Api.initData()) { endSplash(); return landing(); }
-    try { await authenticate(); } catch (e) { return authError(e); }
+    // nom et description choisis dans l'administration (sans jamais retarder l'ouverture)
+    Api.config().then((c) => {
+      if (!c) return;
+      if (c.app_name) { state.brand = c.app_name; try { localStorage.setItem("nexa:brand", c.app_name); } catch (_) {} document.title = c.app_name; const b = document.querySelector(".brand b"); if (b) b.textContent = c.app_name; }
+      try { localStorage.setItem("nexa:deflang", c.default_language || ""); } catch (_) {}
+    }).catch(() => {});
+    const attempt = authenticate();
+    try {
+      const slow = await Promise.race([attempt.then(() => false), new Promise((r) => setTimeout(() => r(true), 6000))]);
+      if (slow) return enterOffline(attempt);
+    } catch (e) { return Api.isDown(e) ? enterOffline(null) : authError(e); }
     await afterAuth();
   }
   if (tg && tg.onEvent) tg.onEvent("themeChanged", () => Theme.apply());
