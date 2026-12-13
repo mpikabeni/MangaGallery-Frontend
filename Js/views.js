@@ -32,25 +32,33 @@
     if (!alive()) return;
     box.replaceChildren(...(items.length ? items.map(rankRow) : [empty("star", T("rank_empty_title"), T("rank_empty_body"))]));
   }
-  function rankingSection(first) {
+  /** Top 5 of one section. `first` = items already loaded by the caller, or null to load them here. */
+  function rankingSection(first, section = "normal") {
     let period = "7d", token = 0;
-    const box = h("div", { class: "list rank-list" }, ...(first.length ? first.map(rankRow) : [empty("star", T("rank_empty_title"), T("rank_empty_body"))]));
-    rankCache.set(JSON.stringify({ period, section: "normal", limit: 5 }), { at: Date.now(), items: first });
-    const seg = segmented(PERIODS.map(([id, k]) => [id, T(k)]), period, (id) => { period = id; const my = ++token; paintRanking(box, { period, section: "normal", limit: 5 }, () => my === token); });
+    const box = h("div", { class: "list rank-list" });
+    const load = () => { const my = ++token; paintRanking(box, { period, section, limit: 5 }, () => my === token); };
+    if (first) {
+      box.replaceChildren(...(first.length ? first.map(rankRow) : [empty("star", T("rank_empty_title"), T("rank_empty_body"))]));
+      rankCache.set(JSON.stringify({ period, section, limit: 5 }), { at: Date.now(), items: first });
+    } else load();
+    const seg = segmented(PERIODS.map(([id, k]) => [id, T(k)]), period, (id) => { period = id; load(); });
+    const href = section === "sainte_culture" ? "#/ranking?section=sainte_culture" : "#/ranking";
     return h("section", { class: "section reveal" },
-      h("div", { class: "section-head" }, h("h2", { text: T("ranking_title") }), h("a", { class: "link", href: "#/ranking" }, T("see_all"), icon("chevron"))),
+      h("div", { class: "section-head" }, h("h2", { text: T("ranking_title") }), h("a", { class: "link", href }, T("see_all"), icon("chevron"))),
       seg, h("div", { style: "margin-top:12px" }, box));
   }
   async function ranking(ctx) {
-    const S = sh();
-    let period = PERIODS.some(([id]) => id === ctx.q.get("period")) ? ctx.q.get("period") : "30d", type = ["manga", "webtoon", "comic"].includes(ctx.q.get("type")) ? ctx.q.get("type") : "", token = 0;
+    const S = sh(), section = ctx.q.get("section") === "sainte_culture" ? "sainte_culture" : "normal", adult = section === "sainte_culture";
+    if (adult && !adultOk()) return adultGate();
+    const TYPES = adult ? ["webtoon", "comic"] : ["manga", "webtoon", "comic"];
+    let period = PERIODS.some(([id]) => id === ctx.q.get("period")) ? ctx.q.get("period") : "30d", type = TYPES.includes(ctx.q.get("type")) ? ctx.q.get("type") : "", token = 0;
     const box = h("div", { class: "list rank-list" }), typeChips = h("div", { class: "chips" });
-    const load = () => { history.replaceState(null, "", "#/ranking?period=" + period + (type ? "&type=" + type : "")); const my = ++token; paintRanking(box, { period, section: "normal", type, limit: 50 }, () => my === token && ctx.ok()); };
-    const paintTypes = () => typeChips.replaceChildren(...[["", T("type_all")], ...["manga", "webtoon", "comic"].map((t) => [t, T("type_" + t)])].map(([id, label]) =>
+    const load = () => { history.replaceState(null, "", "#/ranking?" + (adult ? "section=sainte_culture&" : "") + "period=" + period + (type ? "&type=" + type : "")); const my = ++token; paintRanking(box, { period, section, type, limit: 50 }, () => my === token && ctx.ok()); };
+    const paintTypes = () => typeChips.replaceChildren(...[["", T("type_all")], ...TYPES.map((t) => [t, T("type_" + t)])].map(([id, label]) =>
       h("button", { class: "chip" + (type === id ? " on" : ""), type: "button", text: label, onclick: () => { type = id; haptic("select"); paintTypes(); load(); } })));
     const seg = segmented(PERIODS.map(([id, k]) => [id, T(k)]), period, (id) => { period = id; load(); });
     paintTypes();
-    S.render(S.page({ title: T("ranking_title"), back: true, body: [seg, h("div", { style: "margin-top:12px" }, typeChips), h("div", { style: "margin-top:16px" }, box)] }), { tab: null, refresh: () => { rankCache.clear(); load(); } });
+    S.render(S.page({ title: adult ? T("ranking_title") + " · " + T("sc_name") : T("ranking_title"), back: true, body: [seg, h("div", { style: "margin-top:12px" }, typeChips), h("div", { style: "margin-top:16px" }, box)] }), { tab: null, refresh: () => { rankCache.clear(); load(); } });
     load();
   }
 
@@ -291,7 +299,7 @@
     paintChips(); paintView(); paintTypes();
     const soonBox = h("div");
     if (adult) Api.get("/mangas", { coming: 1, section, per_page: 12 }).then((r) => { if (ctx.ok() && (r.items || []).length) soonBox.replaceChildren(soonRail(r.items)); }).catch(() => {});
-    S.render(S.page({ title: adult ? T("sc_name") : T("nav_browse"), back: adult, right: viewBtn, body: [box, soonBox,
+    S.render(S.page({ title: adult ? T("sc_name") : T("nav_browse"), back: adult, right: viewBtn, body: [box, soonBox, adult ? rankingSection(null, section) : null,
       h("div", { style: "margin-top:12px" }, typeChips), h("div", { style: "margin-top:10px" }, chips), h("div", { style: "margin-top:12px" }, sortSeg),
       h("div", { style: "margin-top:18px" }, results), info, h("div", { style: "margin-top:18px" }, more)] }),
       { tab: adult ? null : "browse", refresh: () => load(true) });
