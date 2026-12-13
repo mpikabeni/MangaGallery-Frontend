@@ -344,7 +344,13 @@ function renderBatch() {
     cell(tr, rm); body.append(tr);
   });
   const ready = batch.rows.filter((r) => retry(r) && !batchProblem(r, have)).length;
-  $("batch-start").disabled = batch.running || !ready || !$("batch-manga").value;
+  $("batch-start").disabled = batch.running;      // never greyed out for no visible reason: the line below says what is missing
+  if (!batch.running) {
+    const first = batch.rows.map((r) => (retry(r) ? batchProblem(r, have) : "")).find(Boolean);
+    $("batch-summary").textContent = !$("batch-manga").value ? "① Choisis d'abord le titre ci-dessus."
+      : !batch.rows.length ? "② Ajoute les fichiers (PDF, CBZ, ZIP ou images)."
+      : !ready ? `Aucun chapitre prêt : ${first || "vérifie les numéros"}.` : "";
+  }
   $("batch-start").querySelector("span").textContent = ready ? `Lancer l'import (${ready} chapitre${ready > 1 ? "s" : ""})` : "Lancer l'import";
 }
 
@@ -367,7 +373,8 @@ async function waitJob(jobId, onTick) {
 
 async function runBatch() {
   const mangaId = Number($("batch-manga").value);
-  if (!mangaId) return showError("Choisis un titre.");
+  if (!mangaId) return showError("Choisis d'abord un titre.");
+  if (!batch.rows.some(retry)) return showError("Ajoute d'abord des fichiers.");
   const quality = $("batch-quality").value, status = $("batch-status").value, visibility = $("batch-visibility").value;
   const have = await existingNumbers(mangaId);
   batch.running = true; batch.stop = false; renderBatch();
