@@ -68,7 +68,7 @@ href="css/users.css">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: https: http:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script src="../js/config.js"></script>
 <script src="js/safe-html.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js" defer></script>
+<script src="js/vendor/lucide.min.js" defer></script>
 <link rel="stylesheet" href="../css/themes.css">
 <link rel="stylesheet" href="css/theme.css">
 <script src="../js/theme.js"></script>
@@ -118,6 +118,17 @@ Actualiser
 
 </header>
 
+<section id="staff-card" class="table-section" style="padding:18px;margin-bottom:18px" hidden>
+<h2 style="margin:0 0 6px">Administrateurs</h2>
+<p style="margin:0 0 12px;opacity:.8;font-size:13px">La personne doit avoir ouvert l’application au moins une fois. Administrateur : accès à tout. Modérateur : valide les œuvres des membres.</p>
+<form id="staff-form" style="display:flex;flex-wrap:wrap;gap:10px">
+<input id="staff-user" class="filter-select" placeholder="@pseudo ou identifiant Telegram" autocomplete="off" required style="flex:1;min-width:210px">
+<select id="staff-level" class="filter-select"><option value="admin">Administrateur</option><option value="moderator">Modérateur</option></select>
+<button type="submit" class="primary-button">Ajouter</button>
+</form>
+<div id="staff-list" style="display:grid;gap:8px;margin-top:14px"></div>
+</section>
+
 <section class="toolbar">
 
 <div class="toolbar-left">
@@ -138,36 +149,10 @@ autocomplete="off">
 id="role-filter"
 class="filter-select">
 
-<option value="">
-
-Tous les rôles
-
-</option>
-
-<option value="user">
-
-Utilisateur
-
-</option>
-
-<option value="moderator">
-
-Modérateur
-
-</option>
-
-<option value="admin">
-
-Administrateur
-
-</option>
-
-<option value="super_admin">
-
-Super Administrateur
-
-</option>
-
+<option value="">Tous les rôles</option>
+<option value="user">Membres</option>
+<option value="moderator">Modérateurs</option>
+<option value="admin">Administrateurs</option>
 </select>
 
 <select
@@ -235,23 +220,13 @@ Liste des utilisateurs
 <tr>
 
 <th>Photo</th>
-
 <th>Nom</th>
-
-<th>Email</th>
-
+<th>Telegram</th>
 <th>Rôle</th>
-
 <th>Statut</th>
-
-<th>Solde</th>
-
 <th>Inscription</th>
-
 <th>Dernière connexion</th>
-
 <th>Actions</th>
-
 </tr>
 
 </thead>
@@ -261,7 +236,7 @@ Liste des utilisateurs
 <tr>
 
 <td
-colspan="9"
+colspan="8"
 class="loading-row">
 
 Chargement des utilisateurs...
@@ -352,229 +327,21 @@ class="icon-button">
 </div>
 
 <form id="user-form">
-
-<input
-type="hidden"
-id="user-id">
-
-<div class="profile-preview">
-
-<img
-id="user-avatar"
-src="assets/logo.png"
-alt="Avatar">
-
-</div>
-
+<div class="profile-preview"><img id="user-avatar" src="assets/default-avatar.png" alt="Avatar"></div>
 <div class="form-grid">
-
-<div class="form-group">
-
-<label for="user-name">
-
-Nom
-
-</label>
-
-<input
-type="text"
-id="user-name"
-readonly>
-
+<div class="form-group"><label for="user-name">Nom</label><input type="text" id="user-name" readonly></div>
+<div class="form-group"><label for="user-telegram">Telegram</label><input type="text" id="user-telegram" readonly></div>
 </div>
-
-<div class="form-group">
-
-<label for="user-email">
-
-Email
-
-</label>
-
-<input
-type="email"
-id="user-email"
-readonly>
-
-</div>
-
-</div>
-
 <div class="form-grid">
-
-<div class="form-group">
-
-<label for="user-role">
-
-Rôle
-
-</label>
-
-<select id="user-role">
-
-<option value="user">Utilisateur</option>
-
-<option value="moderator">Modérateur</option>
-
-<option value="admin">Administrateur</option>
-
-<option value="super_admin">Super Administrateur</option>
-
-</select>
-
+<div class="form-group"><label for="user-role">Rôle</label>
+<select id="user-role"><option value="user">Membre</option><option value="moderator">Modérateur</option><option value="admin">Administrateur</option></select></div>
+<div class="form-group"><label for="user-status">Statut</label>
+<select id="user-status"><option value="active">Actif</option><option value="suspended">Suspendu</option><option value="banned">Banni</option></select></div>
 </div>
-
-<div class="form-group">
-
-<label for="user-status">
-
-Statut
-
-</label>
-
-<select id="user-status">
-
-<option value="active">Actif</option>
-
-<option value="suspended">Suspendu</option>
-
-<option value="banned">Banni</option>
-
-</select>
-
-</div>
-
-</div>
-
-<div class="form-grid">
-
-<div class="form-group">
-
-<label for="user-wallet">
-
-Solde
-
-</label>
-
-<input
-type="text"
-id="user-wallet"
-readonly>
-
-</div>
-
-<div class="form-group">
-
-<label for="user-created">
-
-Date d'inscription
-
-</label>
-
-<input
-type="text"
-id="user-created"
-readonly>
-
-</div>
-
-</div>
-
-<div class="form-group">
-
-<label for="user-statistics">
-
-Statistiques de lecture
-
-</label>
-
-<textarea
-id="user-statistics"
-rows="4"
-readonly>
-
-</textarea>
-
-</div>
-
-<div class="form-grid">
-
-<div class="form-group">
-
-<label for="user-favorites">
-
-Mangas favoris
-
-</label>
-
-<input
-type="number"
-id="user-favorites"
-readonly>
-
-</div>
-
-<div class="form-group">
-
-<label for="user-history">
-
-Chapitres lus
-
-</label>
-
-<input
-type="number"
-id="user-history"
-readonly>
-
-</div>
-
-</div>
-
-<div class="form-group">
-
-<label for="user-notes">
-
-Notes administrateur
-
-</label>
-
-<textarea
-id="user-notes"
-rows="5">
-
-</textarea>
-
-</div>
-
 <div class="modal-actions">
-
-<button
-type="button"
-id="close-user-button"
-class="secondary-button">
-
-Fermer
-
-</button>
-
-<button
-type="submit"
-id="save-user-button"
-class="primary-button">
-
-<i data-lucide="save"></i>
-
-<span>
-
-Enregistrer
-
-</span>
-
-</button>
-
+<button type="button" id="close-user-button" class="secondary-button">Fermer</button>
+<button type="submit" id="save-user-button" class="primary-button"><i data-lucide="save"></i><span>Enregistrer</span></button>
 </div>
-
 </form>
 
 </div>
