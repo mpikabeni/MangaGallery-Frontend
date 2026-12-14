@@ -20,7 +20,7 @@ Gestion des Mangas • Manga Gallery FR
 <link
 rel="icon"
 type="image/png"
-href="assets/logo.png">
+href="assets/logo-v2.png">
 <link
 rel="preconnect"
 href="https://fonts.googleapis.com">
@@ -33,18 +33,18 @@ href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;
 rel="stylesheet">
 <link
 rel="stylesheet"
-href="css/dashboard.css">
+href="css/dashboard.css?v=7">
 <link
 rel="stylesheet"
-href="css/mangas.css">
+href="css/mangas.css?v=7">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: https: http:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script src="../js/config.js"></script>
-<script src="js/safe-html.js"></script>
-<script src="js/lucide.min.js" defer></script>
+<script src="js/safe-html.js?v=7"></script>
+<script src="js/lucide.min.js?v=7" defer></script>
 <link rel="stylesheet" href="../css/themes.css">
-<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/theme.css?v=7">
 <script src="../js/theme.js"></script>
-<script src="js/theme-boot.js"></script>
+<script src="js/theme-boot.js?v=7"></script>
 </head>
 <body>
 <div class="dashboard">
@@ -67,7 +67,6 @@ href="css/mangas.css">
     </div>
     <div class="search-box"><i data-lucide="search"></i><input type="search" id="search-manga" placeholder="Rechercher un titre..." autocomplete="off"></div>
     <select id="type-filter" class="filter-select"></select>
-    <select id="category-filter" class="filter-select"><option value="">Toutes les catégories</option></select>
     <select id="status-filter" class="filter-select">
       <option value="">Tous les statuts</option><option value="ongoing">En cours</option><option value="completed">Terminé</option><option value="paused">En pause</option>
     </select>
@@ -84,8 +83,8 @@ href="css/mangas.css">
   </div>
   <div class="table-container">
     <table class="admin-table">
-      <thead><tr><th>Couverture</th><th>Titre</th><th>Type</th><th>Catégorie</th><th>Statut</th><th>Chapitres</th><th>Visibilité</th><th>Créé le</th><th>Actions</th></tr></thead>
-      <tbody id="mangas-table-body"><tr><td colspan="9" class="loading-row">Chargement...</td></tr></tbody>
+      <thead><tr><th>Couverture</th><th>Titre</th><th>Type</th><th>Statut</th><th>Chapitres</th><th>Visibilité</th><th>Créé le</th><th>Actions</th></tr></thead>
+      <tbody id="mangas-table-body"><tr><td colspan="8" class="loading-row">Chargement...</td></tr></tbody>
     </table>
   </div>
   <div class="pagination">
@@ -116,8 +115,6 @@ href="css/mangas.css">
         <div class="form-group"><label for="manga-slug">Slug (automatique)</label><input type="text" id="manga-slug" placeholder="généré à partir du titre"></div>
       </div>
       <div class="form-grid">
-        <div class="form-group"><label for="manga-category">Catégorie</label>
-          <select id="manga-category"><option value="">Aucune catégorie</option></select></div>
         <div class="form-group"><label for="manga-status">Statut</label>
           <select id="manga-status"><option value="ongoing">En cours</option><option value="completed">Terminé</option><option value="paused">En pause</option></select></div>
       </div>
@@ -152,12 +149,12 @@ href="css/mangas.css">
 
 </main>
 </div>
-<script src="js/helpers.js"></script>
-<script src="js/toast.js"></script>
-<script src="js/api.js"></script>
-<script src="js/auth.js"></script>
-<script src="js/sidebar.js"></script>
-<script src="js/mangas.js"></script>
-<script src="js/page-boot.js"></script>
+<script src="js/helpers.js?v=7"></script>
+<script src="js/toast.js?v=7"></script>
+<script src="js/api.js?v=7"></script>
+<script src="js/auth.js?v=7"></script>
+<script src="js/sidebar.js?v=7"></script>
+<script src="js/mangas.js?v=7"></script>
+<script src="js/page-boot.js?v=7"></script>
 </body>
 </html>
