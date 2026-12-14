@@ -182,33 +182,56 @@
   /** "Rate this title" box. Used at the end of a chapter (reader) and on the title page.
    *  `initial` = the rating summary already sent by the API (otherwise call `.load()`); `onChange(summary)` after each vote. */
   function rateWidget(manga, opts = {}) {
-    let st = opts.initial || null, loading = false, busy = false;
+    let st = opts.initial || null, loading = false;
+    let server = st;                  // last state confirmed by the server (used to roll back)
+    let want, sending = false;        // latest choice not sent yet: 1-5, null = remove, undefined = nothing
     const title = h("b"), sub = h("span");
     const clear = h("button", { class: "link hidden", type: "button", text: T("rating_remove") });
-    const picker = starPicker(0, async (n) => {
-      if (busy) return;
-      if (st && st.can_rate === false && !st.mine) {
-        // the "chapter finished" progress may not have reached the server when the box was loaded: send it, ask again, then decide
-        busy = true;
-        try { if (window.Store) await Store.flush(); st = await Api.get(`/ratings/manga/${manga.id}`); } catch (_) { /* keep the last answer */ }
-        busy = false;
-        if (st && st.can_rate === false && !st.mine) { paint(); haptic("error"); return toast(T("rating_need_read")); }
+
+    /** The summary as it will be once the server has saved `score` (null = vote removed). */
+    function predict(prev, score) {
+      if (!prev || prev.count == null) return { ...prev, mine: score };     // summary not loaded yet: only show my stars
+      const old = prev.mine || 0, dist = { ...(prev.distribution || {}) };
+      if (old && dist[old]) dist[old]--;
+      if (score) dist[score] = (dist[score] || 0) + 1;
+      const count = prev.count - (old ? 1 : 0) + (score ? 1 : 0);
+      const total = prev.distribution
+        ? Object.entries(dist).reduce((t, [k, n]) => t + Number(k) * n, 0)
+        : (prev.average || 0) * prev.count - old + (score || 0);
+      return { ...prev, mine: score, count, distribution: dist, average: count ? Math.round((total / count) * 10) / 10 : null };
+    }
+    function show(next) {
+      st = next; paint();
+      if (opts.onChange && st && st.count != null) opts.onChange(st);
+    }
+    /** Sends in the background, one request at a time; only the latest choice counts. */
+    async function sync() {
+      if (sending) return;
+      sending = true;
+      while (want !== undefined) {
+        const score = want; want = undefined;
+        try {
+          if (score && window.Store) await Store.flush();     // the "chapter finished" progress must reach the server before the vote
+          server = score ? await Api.put(`/ratings/manga/${manga.id}`, { score }, { keepalive: true }) : await Api.del(`/ratings/manga/${manga.id}`);
+          if (want === undefined) show(server);               // real average and count
+        } catch (e) {
+          if (want !== undefined) continue;                   // a newer choice is waiting: send it instead
+          show(server || { ...st, mine: null });              // refused or failed: put the previous vote back
+          haptic("error");
+          toast(e && e.code === "NOT_READ" ? T("rating_need_read") : (e && e.status === 429 && e.message) || T("rating_error"));
+        }
       }
-      busy = true; picker.set(n); haptic("select");
-      const before = st;
-      try {
-        if (window.Store) await Store.flush();            // the "chapter finished" progress must reach the server before the vote
-        st = await Api.put(`/ratings/manga/${manga.id}`, { score: n });
-        haptic("success"); toast(T("rating_thanks"));
-        if (opts.onChange) opts.onChange(st);
-      } catch (e) { st = before; haptic("error"); toast(e && e.code === "NOT_READ" ? T("rating_need_read") : (e && e.status === 429 && e.message) || T("rating_error")); }
-      busy = false; paint();
-    });
-    clear.addEventListener("click", async () => {
-      if (busy) return; busy = true;
-      try { st = await Api.del(`/ratings/manga/${manga.id}`); toast(T("rating_removed")); if (opts.onChange) opts.onChange(st); } catch (_) { toast(T("rating_error")); }
-      busy = false; paint();
-    });
+      sending = false;
+    }
+    function vote(score) {
+      if (score === ((st && st.mine) || null)) return;
+      want = score;
+      show(predict(st, score));                               // instant: no waiting for the server
+      toast(T(score ? "rating_thanks" : "rating_removed"));
+      sync();
+    }
+    const picker = starPicker(0, (n) => { haptic("select"); vote(n); });
+    clear.addEventListener("click", () => { haptic("select"); vote(null); });
     const el = h("div", { class: "rate-box" + (opts.compact ? " compact" : "") }, h("div", { class: "rate-txt" }, title, sub), picker, clear);
     function paint() {
       const mine = st && st.mine;
@@ -221,7 +244,10 @@
     el.load = async () => {
       if (st || loading) return;
       loading = true;
-      try { st = await Api.get(`/ratings/manga/${manga.id}`); } catch (_) { /* the box still works */ }
+      try {
+        const got = await Api.get(`/ratings/manga/${manga.id}`);
+        if (!st) { st = server = got; }     // a vote made meanwhile is not overwritten
+      } catch (_) { /* the box still works */ }
       loading = false; paint();
     };
     paint();
