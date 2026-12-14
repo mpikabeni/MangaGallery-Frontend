@@ -276,7 +276,10 @@
 
   /* ------------------------------------------------------------------ boot */
   async function afterAuth() {
-    try { await Store.load(state.user); } catch (_) { /* the app still works from the cache */ }
+    // Favoris, historique et préférences ne retiennent jamais le logo : 2,5 s au plus, la suite arrive en arrière-plan.
+    const loading = Store.load(state.user).catch(() => { /* the app still works from the cache */ });
+    let late = false;
+    await Promise.race([loading, new Promise((r) => setTimeout(() => { late = true; r(); }, 2500))]);
     I18n.onChange = (p) => Store.savePrefs({ language: p });
     Theme.onChange = (p) => Store.savePrefs({ theme: p });
     const sp = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param;           // deep link: ?startapp=m12
@@ -296,8 +299,10 @@
     stack.length = 0; track();
     window.removeEventListener("hashchange", Nexa.shell.onHash);
     window.addEventListener("hashchange", Nexa.shell.onHash);
-    await navigate();
+    const first = navigate();   // la page affiche son squelette tout de suite
     endSplash();
+    await first;
+    if (late) loading.then(() => { if (!/^#\/(read|create|review|admins)/.test(location.hash)) navigate(); });
   }
   async function boot() {
     if (tg) { try { tg.ready(); tg.expand(); tg.disableVerticalSwipes && tg.disableVerticalSwipes(); } catch (_) {} }
