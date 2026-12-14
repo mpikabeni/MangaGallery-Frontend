@@ -247,3 +247,12 @@ h1, h2, h3, h4, h5, p, span, a, td, th, label, small, strong, div, li, summary {
 .storage-alert { margin: 0 0 18px; padding: 14px 18px; border-radius: 16px; line-height: 1.5; font-size: 14px; border: 1px solid; }
 .storage-alert.warn { background: color-mix(in srgb, #f59e0b 16%, transparent); border-color: color-mix(in srgb, #f59e0b 55%, transparent); }
 .storage-alert.critical { background: color-mix(in srgb, #ef4444 16%, transparent); border-color: color-mix(in srgb, #ef4444 60%, transparent); }
+
+/* ---------- barre latérale compacte (Paramètres → Apparence) ---------- */
+@media (min-width: 901px) {
+  body.sidebar-compact .sidebar { width: 84px !important; }
+  body.sidebar-compact .main-content { margin-left: 84px !important; width: calc(100% - 84px) !important; }
+  body.sidebar-compact .sidebar-menu span, body.sidebar-compact .back-to-app span, body.sidebar-compact .logo-text,
+  body.sidebar-compact .admin-info, body.sidebar-compact .theme-picker, body.sidebar-compact .storage-meter { display: none !important; }
+  body.sidebar-compact .menu-item { justify-content: center; }
+}

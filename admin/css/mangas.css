@@ -207,8 +207,6 @@ FILTERS
 
 .filter-select,
 
-#category-filter,
-
 #status-filter{
 
 width:100%;
@@ -236,8 +234,6 @@ transition:var(--transition);
 }
 
 .filter-select:focus,
-
-#category-filter:focus,
 
 #status-filter:focus{
 
