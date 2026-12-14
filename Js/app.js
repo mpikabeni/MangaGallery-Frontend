@@ -32,7 +32,7 @@
     const bell = () => h("a", { class: "icon-btn" + (state.unread > 0 ? " ring" : ""), href: "#/notifications", "aria-label": T("notif_title") }, icon("bell"), state.unread > 0 ? h("span", { class: "dot" }) : null);
     const top = h("header", { class: "topbar" },
       back ? h("button", { class: "icon-btn", type: "button", "aria-label": T("reader_back"), onclick: () => { if (typeof Nexa.beforeBack === "function" && Nexa.beforeBack()) return; goBack(typeof back === "string" ? back : null); } }, icon("back")) : null,
-      brand ? h("div", { class: "brand" }, h("img", { src: "assets/logo-v2-192.png", alt: "" }), h("div", {}, h("b", { text: state.brand || "Manga Gallery FR" }), h("small", { text: T("made_by") })))
+      brand ? h("div", { class: "brand" }, h("img", { src: "assets/logo-v2-192.png", alt: "" }), h("div", {}, h("b", { text: state.brand || "Manga Gallery FR" })))
             : h("h1", { text: title }),
       right === "bell" ? bell() : right || null);
     return [top, h("main", {}, body)];

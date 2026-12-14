@@ -150,9 +150,9 @@
     const topWeek = val(5, []);
 
     const body = [];
-    const first = (user.name || "").split(" ")[0];
+    const name = (user.name || "").trim();
     body.push(h("div", { class: "greet" },
-      h("h2", {}, T("hello", { name: first || "" })), h("p", { text: T("greet_sub") })));
+      h("h2", {}, T("hello", { name })), h("p", { text: T("greet_sub") })));
 
     if (items.length) body.push(heroCarousel(items.slice(0, 5)));
     else if (R[0].status === "rejected") body.push(empty("info", T("error_title"), T("error_body"),      // the list failed to load (server asleep...): never claim "nothing to read"
