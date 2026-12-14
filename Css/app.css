@@ -30,18 +30,18 @@ svg.i.fill { fill: currentColor; }
 .splash { position: fixed; inset: 0; z-index: 200; display: grid; place-content: center; justify-items: center; gap: 24px; background: radial-gradient(120% 90% at 50% 38%, color-mix(in srgb, var(--accent) 14%, var(--bg)), var(--bg) 70%); transition: opacity .6s var(--ease), visibility .6s, transform .6s var(--ease); }
 .splash.out { opacity: 0; visibility: hidden; transform: scale(1.06); }
 .splash .mark { position: relative; width: 156px; height: 156px; }
-.splash .mark img { position: relative; width: 100%; height: 100%; object-fit: contain; animation: pop 1s var(--spring) both, floaty 4.5s ease-in-out 1s infinite; filter: drop-shadow(0 22px 40px rgba(255,140,20,.45)); }
-.splash .mark::before, .splash .mark::after { content: ""; position: absolute; inset: 6px; border-radius: 40px; border: 2px solid #ffb020; opacity: 0; animation: ring 2.6s var(--ease) infinite; }
+.splash .mark img { position: relative; width: 100%; height: 100%; object-fit: contain; animation: pop 1s var(--spring) both, floaty 4.5s ease-in-out 1s infinite; filter: drop-shadow(0 22px 40px rgba(124,92,255,.45)); }
+.splash .mark::before, .splash .mark::after { content: ""; position: absolute; inset: 6px; border-radius: 40px; border: 2px solid #7c5cff; opacity: 0; animation: ring 2.6s var(--ease) infinite; }
 .splash .mark::after { animation-delay: 1.3s; border-color: var(--accent-2); }
 .splash .bar { width: 130px; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; animation: rise .7s var(--ease) .5s both; }
-.splash .bar i { display: block; height: 100%; width: 42%; border-radius: 4px; background: linear-gradient(90deg, #ffb020, var(--accent), var(--accent-2)); animation: slide 1.15s var(--ease) infinite; }
+.splash .bar i { display: block; height: 100%; width: 42%; border-radius: 4px; background: linear-gradient(90deg, #7c5cff, var(--accent), var(--accent-2)); animation: slide 1.15s var(--ease) infinite; }
 .splash .hint { color: var(--muted); font-size: 13px; min-height: 36px; text-align: center; max-width: 270px; white-space: pre-line; margin-top: -8px; }
 .splash .from { position: absolute; left: 0; right: 0; bottom: calc(30px + env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 5px; animation: rise .9s var(--ease) .9s both; }
 .splash .from small { font-size: 11px; letter-spacing: .42em; padding-left: .42em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .splash .from .nx { display: inline-flex; align-items: center; gap: 9px; }
-.splash .from b { font-size: 19px; font-weight: 800; letter-spacing: .38em; padding-left: .38em; background: linear-gradient(90deg, var(--accent), var(--accent-2), #ffb020, var(--accent)); background-size: 260% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 3s linear infinite; }
+.splash .from b { font-size: 19px; font-weight: 800; letter-spacing: .38em; padding-left: .38em; background: linear-gradient(90deg, var(--accent), var(--accent-2), #7c5cff, var(--accent)); background-size: 260% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 3s linear infinite; }
 .splash .sparks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.splash .sparks i { position: absolute; bottom: -12px; width: 6px; height: 6px; border-radius: 50%; background: #ffb020; opacity: 0; box-shadow: 0 0 12px #ffb020; animation: spark 5s ease-in infinite; }
+.splash .sparks i { position: absolute; bottom: -12px; width: 6px; height: 6px; border-radius: 50%; background: #7c5cff; opacity: 0; box-shadow: 0 0 12px #7c5cff; animation: spark 5s ease-in infinite; }
 .splash .sparks i:nth-child(1) { left: 8%; animation-delay: .2s; } .splash .sparks i:nth-child(2) { left: 22%; animation-delay: 1.4s; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
 .splash .sparks i:nth-child(3) { left: 36%; animation-delay: 2.6s; } .splash .sparks i:nth-child(4) { left: 52%; animation-delay: .8s; background: var(--accent-2); box-shadow: 0 0 12px var(--accent-2); }
 .splash .sparks i:nth-child(5) { left: 66%; animation-delay: 3.1s; } .splash .sparks i:nth-child(6) { left: 78%; animation-delay: 1.9s; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
@@ -62,7 +62,8 @@ svg.i.fill { fill: currentColor; }
 .topbar.scrolled { border-bottom-color: var(--line); box-shadow: 0 8px 30px rgba(0,0,0,.12); }
 .topbar h1 { font-size: 19px; font-weight: 800; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -.01em; }
 .brand { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; }
-.brand img { width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(255,140,20,.38)); }
+.brand img { width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(124,92,255,.38)); }
+.greet h2 { overflow-wrap: anywhere; }
 .brand b { display: block; font-size: 18px; line-height: 1.1; font-weight: 800; letter-spacing: -.01em; background: linear-gradient(90deg, var(--text), color-mix(in srgb, var(--text) 60%, var(--accent))); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .brand small { display: block; color: var(--muted); font-size: 11px; }
 .icon-btn { position: relative; width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; overflow: hidden; background: color-mix(in srgb, var(--surface) 75%, transparent); border: 1px solid var(--line); transition: transform .2s var(--spring), background .2s; }
