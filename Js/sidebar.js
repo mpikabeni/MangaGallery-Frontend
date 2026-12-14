@@ -3,9 +3,9 @@
 (function () {
   const MENU = [
     ["index.html", "layout-dashboard", "Tableau de bord"], ["mangas.html", "book-open", "Mangas"], ["chapters.html", "layers", "Chapitres"], ["import.html", "download-cloud", "Importer"],
-    ["categories.html", "tags", "Catégories"], ["users.html", "users", "Utilisateurs"], ["comments.html", "message-square", "Commentaires"],
+    ["users.html", "users", "Utilisateurs"], ["comments.html", "message-square", "Commentaires"],
     ["notifications.html", "bell", "Notifications"], ["reports.html", "flag", "Signalements"], ["media.html", "image", "Médias"],
-    ["roles.html", "shield", "Rôles"], ["statistics.html", "chart-column", "Statistiques"], ["system.html", "database-backup", "Système"],
+    ["statistics.html", "chart-column", "Statistiques"], ["system.html", "database-backup", "Système"],
     ["settings.html", "settings", "Paramètres"],
   ];
   const el = (tag, attrs, ...kids) => {
@@ -25,7 +25,7 @@
     logout.addEventListener("click", () => window.secureLogout());
     aside.replaceChildren(
       el("div", { class: "sidebar-logo" }, el("a", { href: "index.html", class: "logo-link" },
-        el("img", { src: "assets/logo.png", alt: "Nexa", class: "logo-image" }),
+        el("img", { src: "assets/logo-v2.png", alt: "Nexa", class: "logo-image" }),
         el("div", { class: "logo-text" }, el("h2", { text: "Manga Gallery FR" }), el("p", { text: "ADMIN " + version })))),
       el("nav", { class: "sidebar-menu", id: "sidebar-menu" }, ...MENU.map(([href, ic, label]) =>
         el("a", { href, class: "menu-item" + (here === href ? " active" : ""), "data-page": href.replace(".html", "") }, icon(ic), el("span", { text: label })))),
