@@ -183,8 +183,7 @@
    *  `initial` = the rating summary already sent by the API (otherwise call `.load()`); `onChange(summary)` after each vote. */
   function rateWidget(manga, opts = {}) {
     let st = opts.initial || null, loading = false;
-    let server = st;                  // last state confirmed by the server (used to roll back)
-    let want, sending = false;        // latest choice not sent yet: 1-5, null = remove, undefined = nothing
+    let server = st;                  // dernier état confirmé par le serveur (pour revenir en arrière en cas de vrai refus)
     const title = h("b"), sub = h("span");
     const clear = h("button", { class: "link hidden", type: "button", text: T("rating_remove") });
 
@@ -204,32 +203,27 @@
       st = next; paint();
       if (opts.onChange && st && st.count != null) opts.onChange(st);
     }
-    /** Sends in the background, one request at a time; only the latest choice counts. */
-    async function sync() {
-      if (sending) return;
-      sending = true;
-      while (want !== undefined) {
-        const score = want; want = undefined;
-        try {
-          if (score && window.Store) await Store.flush();     // the "chapter finished" progress must reach the server before the vote
-          server = score ? await Api.put(`/ratings/manga/${manga.id}`, { score }, { keepalive: true }) : await Api.del(`/ratings/manga/${manga.id}`);
-          if (want === undefined) show(server);               // real average and count
-        } catch (e) {
-          if (want !== undefined) continue;                   // a newer choice is waiting: send it instead
-          show(server || { ...st, mine: null });              // refused or failed: put the previous vote back
-          haptic("error");
-          toast(e && e.code === "NOT_READ" ? T("rating_need_read") : (e && e.status === 429 && e.message) || T("rating_error"));
-        }
-      }
-      sending = false;
-    }
+    // Une note donnée plus tôt et pas encore confirmée par le serveur reste visible (copie du cache ou page rouverte).
+    const waiting = () => (window.Store ? Store.pendingRating(manga.id) : undefined);
+    if (waiting() !== undefined) st = predict(st, waiting());
+
+    /** La note s'affiche et se range sur l'appareil tout de suite ; l'envoi se fait en arrière-plan, sans message, et recommence tout seul. */
     function vote(score) {
       if (score === ((st && st.mine) || null)) return;
-      want = score;
-      show(predict(st, score));                               // instant: no waiting for the server
+      show(predict(st, score));
       toast(T(score ? "rating_thanks" : "rating_removed"));
-      sync();
+      if (window.Store) Store.rate(manga.id, score);
     }
+    // Réponse du serveur (parfois bien plus tard) : vrais chiffres, ou retour en arrière si la note est refusée (ex. titre pas encore lu).
+    const off = window.Store ? Store.onRateSettled((id, summary, refused) => {
+      if (id !== Number(manga.id)) return;
+      if (!el.isConnected) { off(); return; }
+      if (refused) {
+        show(server || { ...st, mine: null });
+        haptic("error");
+        toast(refused.code === "NOT_READ" ? T("rating_need_read") : (refused.status === 429 && refused.message) || T("rating_error"));
+      } else if (summary && waiting() === undefined) { server = summary; show(summary); }
+    }) : function () {};
     const picker = starPicker(0, (n) => { haptic("select"); vote(n); });
     clear.addEventListener("click", () => { haptic("select"); vote(null); });
     const el = h("div", { class: "rate-box" + (opts.compact ? " compact" : "") }, h("div", { class: "rate-txt" }, title, sub), picker, clear);
@@ -242,11 +236,13 @@
       clear.classList.toggle("hidden", !mine);
     }
     el.load = async () => {
-      if (st || loading) return;
+      if ((st && st.count != null) || loading) return;
       loading = true;
       try {
         const got = await Api.get(`/ratings/manga/${manga.id}`);
-        if (!st) { st = server = got; }     // a vote made meanwhile is not overwritten
+        server = got;
+        const p = waiting();
+        st = p !== undefined ? predict(got, p) : (st && st.mine !== undefined && st.mine !== got.mine && st.mine ? predict(got, st.mine) : got);   // un vote fait entre-temps n'est jamais écrasé
       } catch (_) { /* the box still works */ }
       loading = false; paint();
     };

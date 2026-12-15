@@ -72,20 +72,39 @@
 
   async function raw(method, path, opts = {}) {
     const retries = opts.retries != null ? opts.retries : (method === "POST" ? 0 : 2);
+    const quiet = !!opts.silent;   // appels d'arrière-plan (notes, progression…) : jamais de message « le serveur se réveille »
     let flagged = false;
-    const t = setTimeout(() => { flagged = true; slow++; wake(true); }, 3500);
+    const t = quiet ? null : setTimeout(() => { flagged = true; slow++; wake(true); }, 3500);
     try {
       for (let i = 0; ; i++) {
         try { return await once(method, path, opts); }
         catch (e) {
           const transient = e.code === "NETWORK" || ([502, 503, 504].includes(e.status) && !e.code);
           if (!transient || i >= retries) throw e;
-          if (!flagged) { flagged = true; slow++; wake(true); }
+          if (!flagged && !quiet) { flagged = true; slow++; wake(true); }
           await sleep(1200 * (i + 1));
         }
       }
     } finally { clearTimeout(t); if (flagged && --slow <= 0) { slow = 0; wake(false); } }
   }
+
+  /* ---- réveil du serveur en douce : un simple ping dès l'ouverture, puis toutes les 4 min tant que l'app est visible
+   * (Render endort le serveur gratuit après ~15 min sans visite). Aucun message, aucune erreur affichée. */
+  const HEALTH = BASE.replace(/\/api$/, "") + "/health";
+  let lastPing = 0;
+  function warm(force) {
+    const now = Date.now();
+    if (!force && now - lastPing < 3 * 60 * 1000) return;
+    lastPing = now;
+    try {
+      const c = new AbortController();
+      setTimeout(() => c.abort(), 60000);
+      fetch(HEALTH, { method: "GET", cache: "no-store", signal: c.signal, keepalive: true }).catch(() => {});
+    } catch (_) {}
+  }
+  warm(true);
+  setInterval(() => { if (!document.hidden) warm(false); }, 4 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) warm(false); });
 
   /** Referral: ?ref=<id> (bot button) or startapp=ref_<id> (direct link). Only used by the server when the account is created. */
   function refCode() {
@@ -101,7 +120,7 @@
   let loginFlight = null;
   function login() {
     if (!loginFlight) {
-      loginFlight = raw("POST", "/auth/telegram", { body: { init_data: initData(), ref: refCode() }, retries: 3, timeout: 35000 })
+      loginFlight = raw("POST", "/auth/telegram", { body: { init_data: initData(), ref: refCode() }, retries: 3, timeout: 35000, silent: true })
         .then((d) => { store.set(A, d.access_token); store.set(R, d.refresh_token); return d; })
         .finally(() => { loginFlight = null; });
     }
@@ -128,15 +147,19 @@
       if (saved !== undefined) return saved;
       throw new ApiError("network", 0, "NETWORK");
     }
-    try {
-      const data = await send(method, path, opts);
-      if (key) cacheWrite(key, data);
-      return data;
-    } catch (e) {
-      const saved = key && isDown(e) ? cacheRead(key) : undefined;
-      if (saved !== undefined) return saved;
-      throw e;
+    const saved = key ? cacheRead(key) : undefined;
+    if (saved !== undefined) {
+      // Une copie existe sur l'appareil : appel silencieux (pas de bandeau) ; si le serveur met plus de 2,5 s (réveil), on affiche la copie
+      // tout de suite et la réponse fraîche est rangée en arrière-plan pour la prochaine fois.
+      const fresh = send(method, path, { ...opts, silent: true }).then((d) => { cacheWrite(key, d); return d; });
+      const slowTimer = new Promise((r) => setTimeout(() => r(saved), 2500));
+      try { return await Promise.race([fresh, slowTimer]); }
+      catch (e) { if (isDown(e)) return saved; throw e; }
+      finally { fresh.catch(() => {}); }
     }
+    const data = await send(method, path, opts);
+    if (key) cacheWrite(key, data);
+    return data;
   }
 
   async function send(method, path, opts) {
@@ -178,7 +201,7 @@
   }
 
   window.Api = {
-    ApiError, initData, login, upload, isDown, wipeCache,
+    ApiError, initData, login, upload, isDown, wipeCache, warm,
     setOffline: (v) => { offline = !!v; }, isOffline: () => offline,
     config: () => raw("GET", "/config"),
     me: () => request("GET", "/auth/me"),
