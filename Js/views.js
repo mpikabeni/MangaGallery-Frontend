@@ -19,10 +19,11 @@
     rankCache.set(key, { at: Date.now(), items: r.items || [] });
     return r.items || [];
   }
+  const firstGenre = (m) => (m.genres && m.genres[0] && m.genres[0].name) || "";
   const rankRow = (m) => h("a", { class: "item rank r" + Math.min(m.rank, 4), href: `#/manga/${m.id}` },
     h("span", { class: "rk", text: String(m.rank) }), h("div", { class: "thumb" }, cover(m)),
     h("div", { class: "body" }, h("b", { text: m.title }),
-      h("span", { text: [m.content_type ? T("type_" + m.content_type) : "", m.category && m.category.name].filter(Boolean).join(" · ") })),
+      h("span", { text: [m.content_type ? T("type_" + m.content_type) : "", firstGenre(m)].filter(Boolean).join(" · ") })),
     h("div", { class: "score" }, h("span", { class: "sc-line" }, icon("star", "fill"), h("b", { text: UI.fmtRate(m.rating.average) })), h("small", { text: `(${m.rating.count})` })));
   /** Fills `box` with the ranking of one period. `alive()` tells whether the answer is still wanted (the reader may have switched period meanwhile). */
   async function paintRanking(box, params, alive) {
@@ -74,7 +75,7 @@
       const bg = h("div", { class: "bg" }); bg.style.background = gradient(m.id); card.append(bg);
       if (url) { const img = lazyImg(url, "bgimg", { loading: "eager" }); img.addEventListener("error", () => img.remove()); card.append(img); }
       const meta = h("div", { class: "hero-meta" },
-        h("span", { class: "hero-tag" }, icon("sparkles"), i === 0 ? T("new_badge") : (m.category ? m.category.name : T("status_ongoing"))),
+        h("span", { class: "hero-tag" }, icon("sparkles"), i === 0 ? T("new_badge") : (firstGenre(m) || T("status_ongoing"))),
         m.content_type ? h("span", { class: "hero-tag soft", text: T("type_" + m.content_type) }) : null,
         m.rating_count > 0 && m.rating_avg != null ? h("span", { class: "hero-tag soft star" }, icon("star", "fill"), UI.fmtRate(m.rating_avg)) : null);
       card.append(h("div", { class: "txt" }, meta, h("h3", { text: m.title }), h("p", { text: m.description || "" }),
@@ -140,14 +141,14 @@
       S.render(S.page({ brand: true, right: "bell", body: [hs, ...skel(2, 84)] }), { tab: "home" });
     }
     const R = await Promise.allSettled([Api.get("/mangas", { per_page: 12, sort: "latest", section: "normal" }), Api.get("/chapters/latest", { per_page: 10, section: "normal" }),
-      Api.get("/categories"), Api.get("/notifications/me/unread-count"), Api.get("/mangas", { coming: 1, section: "normal", per_page: 12 }), fetchRanking({ period: "7d", section: "normal", limit: 10 })]);
+      Api.get("/notifications/me/unread-count"), Api.get("/mangas", { coming: 1, section: "normal", per_page: 12 }), fetchRanking({ period: "7d", section: "normal", limit: 10 })]);
     if (!ctx.ok()) return;
     if (R[0].status === "rejected" && R[1].status === "rejected") throw R[0].reason;
     const val = (i, d) => (R[i].status === "fulfilled" ? R[i].value : d);
-    const items = val(0, {}).items || [], ups = val(1, {}).items || [], cats = val(2, []);
-    S.state.unread = val(3, {}).unread || 0;
-    const soonItems = val(4, {}).items || [];
-    const topWeek = val(5, []);
+    const items = val(0, {}).items || [], ups = val(1, {}).items || [];
+    S.state.unread = val(2, {}).unread || 0;
+    const soonItems = val(3, {}).items || [];
+    const topWeek = val(4, []);
 
     const body = [];
     const name = (user.name || "").trim();
@@ -178,11 +179,6 @@
     if (topWeek.length) body.push(topRail(topWeek));
     if (soonItems.length) body.push(soonRail(soonItems));
     body.push(Nexa.creator.card());
-    if (Array.isArray(cats) && cats.length) {
-      body.push(h("section", { class: "section reveal" },
-        h("div", { class: "section-head" }, h("h2", { text: T("cat_title") })),
-        h("div", { class: "chips" }, cats.map((c) => { const a = h("a", { class: "chip", href: `#/browse?cat=${c.id}` }, h("i", { class: "dotc" }), c.name); a.style.setProperty("--c", /^#[0-9a-f]{6}$/i.test(c.color || "") ? c.color : "var(--accent)"); return a; }))));
-    }
     if (ups.length) {
       body.push(h("section", { class: "section reveal" },
         h("div", { class: "section-head" }, h("h2", { text: T("home_updates") })),
@@ -240,13 +236,13 @@
     if (adult && !adultOk()) return adultGate();
     const TYPES = adult ? ["webtoon", "comic"] : ["manga", "webtoon", "comic"];
     let type = TYPES.includes(ctx.q.get("type")) ? ctx.q.get("type") : "";
-    let q = ctx.q.get("q") || "", cat = ctx.q.get("cat") || "", sort = ctx.q.get("sort") || "latest", pageNo = 1, busy = false, token = 0;
+    let q = ctx.q.get("q") || "", genre = ctx.q.get("genre") || "", sort = ctx.q.get("sort") || "latest", pageNo = 1, busy = false, token = 0;
     let mode = (() => { try { return localStorage.getItem("nexa:view") || "grid"; } catch (_) { return "grid"; } })();
-    const cats = await Api.get("/categories");
-    if (!ctx.ok()) return;
+    let genres = [];   // importés automatiquement avec les titres, classés du plus utilisé au moins utilisé
+    const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
     const input = h("input", { type: "search", placeholder: T(adult ? "sc_search" : "search_placeholder"), value: q, enterkeyhint: "search", autocomplete: "off", maxlength: "100", "aria-label": T("nav_browse") });
-    const clear = h("button", { class: "clear", type: "button", "aria-label": T("close"), onclick: () => { input.value = ""; q = ""; box.classList.remove("has"); input.focus(); syncUrl(); load(true); } }, icon("x"));
+    const clear = h("button", { class: "clear", type: "button", "aria-label": T("close"), onclick: () => { input.value = ""; q = ""; box.classList.remove("has"); paintChips(); input.focus(); syncUrl(); load(true); } }, icon("x"));
     const box = h("div", { class: "search" + (q ? " has" : "") }, icon("search"), input, clear);
     const chips = h("div", { class: "chips" });
     const typeChips = h("div", { class: "chips" });
@@ -259,18 +255,23 @@
     const viewBtn = h("button", { class: "icon-btn", type: "button", "aria-label": T("view_list"), onclick: () => { mode = mode === "grid" ? "list" : "grid"; try { localStorage.setItem("nexa:view", mode); } catch (_) {} haptic("select"); paintView(); load(true); } });
     const paintView = () => { viewBtn.replaceChildren(icon(mode === "grid" ? "rows" : "grid")); results.className = mode === "grid" ? "grid" : "list"; };
 
+    /** Genres sous la barre de recherche : ce qu'on tape les filtre en direct (suggestions), le genre choisi reste toujours visible. */
     function paintChips() {
-      chips.replaceChildren(h("button", { class: "chip" + (!cat ? " on" : ""), type: "button", text: T("all"), onclick: () => pick("") }),
-        ...cats.map((c) => { const b = h("button", { class: "chip" + (String(c.id) === String(cat) ? " on" : ""), type: "button", onclick: () => pick(String(c.id)) }, h("i", { class: "dotc" }), c.name); b.style.setProperty("--c", /^#[0-9a-f]{6}$/i.test(c.color || "") ? c.color : "var(--accent)"); return b; }));
+      const t = norm(input.value).trim();
+      const list = genres.filter((g) => g.slug === genre || !t || norm(g.name).includes(t)).slice(0, 40);
+      chips.classList.toggle("hidden", !list.length);
+      chips.replaceChildren(h("button", { class: "chip" + (!genre ? " on" : ""), type: "button", text: T("all"), onclick: () => pick("") }),
+        ...list.map((g) => h("button", { class: "chip" + (g.slug === genre ? " on" : ""), type: "button", onclick: () => pick(g.slug) },
+          g.name, h("small", { style: "opacity:.6;margin-left:6px;font-size:.85em", text: String(g.count) }))));
     }
-    function pick(id) { cat = id; haptic("select"); paintChips(); syncUrl(); load(true); }
+    function pick(slug) { genre = slug === genre ? "" : slug; haptic("select"); paintChips(); syncUrl(); load(true); }
     function syncUrl() {
       const p = new URLSearchParams();
-      if (q) p.set("q", q); if (cat) p.set("cat", cat); if (type) p.set("type", type); if (sort !== "latest") p.set("sort", sort);
+      if (q) p.set("q", q); if (genre) p.set("genre", genre); if (type) p.set("type", type); if (sort !== "latest") p.set("sort", sort);
       history.replaceState(null, "", (adult ? "#/sainte-culture" : "#/browse") + (p.toString() ? "?" + p : ""));
     }
     const row = (m) => h("a", { class: "item reveal", href: `#/manga/${m.id}` }, h("div", { class: "thumb" }, cover(m)),
-      h("div", { class: "body" }, h("b", { text: m.title }), h("span", { text: [m.category && m.category.name, statusTag(m.status), `${m.chapters_count || 0} ${T("chapters").toLowerCase()}`].filter(Boolean).join(" · ") })), icon("chevron"));
+      h("div", { class: "body" }, h("b", { text: m.title }), h("span", { text: [firstGenre(m), statusTag(m.status), `${m.chapters_count || 0} ${T("chapters").toLowerCase()}`].filter(Boolean).join(" · ") })), icon("chevron"));
 
     async function load(reset) {
       if (busy && !reset) return;
@@ -278,12 +279,12 @@
       if (reset) { pageNo = 1; info.replaceChildren(); more.classList.add("hidden"); results.replaceChildren(...(mode === "grid" ? skel(6, 190) : skel(4, 82))); }
       more.setAttribute("disabled", "");
       try {
-        const r = await Api.get("/mangas", { q, category_id: cat, type, section, sort, page: pageNo, per_page: 18 });
+        const r = await Api.get("/mangas", { q, genre, type, section, sort, page: pageNo, per_page: 18 });
         if (my !== token || !ctx.ok()) return;
         if (reset) results.replaceChildren();
         const rows = (r.items || []).map((m, i) => (mode === "grid" ? mangaCard(m, { delay: i % 6 }) : row(m)));
         results.append(...rows); FX.reveal(results);
-        if (reset && !rows.length) info.replaceChildren(adult && !q && !cat && !type ? empty("flame", T("sc_empty_title"), T("sc_empty_body")) : empty("search", T("no_results"), T("no_results_body")));
+        if (reset && !rows.length) info.replaceChildren(adult && !q && !genre && !type ? empty("flame", T("sc_empty_title"), T("sc_empty_body")) : empty("search", T("no_results"), T("no_results_body")));
         more.classList.toggle("hidden", pageNo >= (r.total_pages || 1));
         pageNo += 1;
       } catch (e) {
@@ -294,9 +295,10 @@
       } finally { if (my === token) { busy = false; more.removeAttribute("disabled"); } }
     }
     let timer;
-    input.addEventListener("input", () => { box.classList.toggle("has", !!input.value); clearTimeout(timer); timer = setTimeout(() => { q = input.value.trim(); syncUrl(); load(true); }, 320); });
+    input.addEventListener("input", () => { box.classList.toggle("has", !!input.value); paintChips(); clearTimeout(timer); timer = setTimeout(() => { q = input.value.trim(); syncUrl(); load(true); }, 320); });
 
     paintChips(); paintView(); paintTypes();
+    Api.get("/genres", { section }).then((r) => { if (!ctx.ok()) return; genres = (r && r.genres) || []; paintChips(); }).catch(() => {});
     const soonBox = h("div");
     if (adult) Api.get("/mangas", { coming: 1, section, per_page: 12 }).then((r) => { if (ctx.ok() && (r.items || []).length) soonBox.replaceChildren(soonRail(r.items)); }).catch(() => {});
     S.render(S.page({ title: adult ? T("sc_name") : T("nav_browse"), back: adult, right: viewBtn, body: [box, soonBox, adult ? rankingSection(null, section) : null,
@@ -390,7 +392,7 @@
         h("div", { style: "min-width:0;flex:1" }, h("h2", { text: m.title }),
           h("div", { class: "m-meta" }, rateTag, soon ? h("span", { class: "tag warn", text: T("soon") }) : null, m.is_adult ? h("span", { class: "tag adult", text: T("adult_badge") }) : null,
             m.content_type ? h("span", { class: "tag", text: T("type_" + m.content_type) }) : null,
-            m.chapters_count ? h("span", { class: "tag", text: m.chapters_count > 1 && m.first_chapter != null ? T("chapters_range", { a: num(m.first_chapter), b: num(m.last_chapter) }) : T("chapters") + " " + num(m.last_chapter || 1) }) : null, m.category ? h("span", { class: "tag", text: m.category.name }) : null,
+            m.chapters_count ? h("span", { class: "tag", text: m.chapters_count > 1 && m.first_chapter != null ? T("chapters_range", { a: num(m.first_chapter), b: num(m.last_chapter) }) : T("chapters") + " " + num(m.last_chapter || 1) }) : null, ...(m.genres || []).map((g) => h("a", { class: "tag", href: `${m.section === "sainte_culture" ? "#/sainte-culture" : "#/browse"}?genre=${encodeURIComponent(g.slug)}`, text: g.name })),
             statusTag(m.status) ? h("span", { class: "tag " + (m.status === "completed" ? "ok" : "warn"), text: statusTag(m.status) }) : null))),
       soon ? null : h("div", { class: "stats reveal" }, cnt, statVal(statusTag(m.status) || "—", T("stat_status")), statVal(timeAgo(lastDate) || "—", T("stat_update"))),
       h("div", { class: "m-actions" }, cta, favBtn),

@@ -78,12 +78,12 @@
   async function form(ctx) {
     const S = sh();
     S.render(S.page({ title: T("new_work"), back: "#/create", body: skel(4, 90) }), { tab: null });
-    let info, cats;
-    try { [info, cats] = await Promise.all([UI.creatorInfo(true), Api.get("/categories")]); } catch (e) { if (!ctx.ok()) return; throw e; }
+    let info;
+    try { info = await UI.creatorInfo(true); } catch (e) { if (!ctx.ok()) return; throw e; }
     if (!ctx.ok()) return;
     if (!info.eligible) { toast(T("creator_locked_body", { n: info.required })); return S.replaceRoute("#/create"); }
 
-    const st = { title: "", desc: "", type: "manga", cat: "", chapterTitle: "", cover: null, pages: [], busy: 0, sent: false };
+    const st = { title: "", desc: "", type: "manga", chapterTitle: "", cover: null, pages: [], busy: 0, sent: false };
     const uploaded = new Set();
     const alive = () => ctx.ok();
     const dirty = () => !st.sent && (st.cover || st.pages.length || st.title || st.desc);
@@ -99,13 +99,6 @@
     const desc = h("textarea", { maxlength: "3000", rows: "4", placeholder: T("f_desc_ph"), "aria-label": T("f_desc"), oninput: (e) => { st.desc = e.target.value; } });
     const chapTitle = h("input", { type: "text", maxlength: "120", placeholder: "Ch. 1", "aria-label": T("f_chapter_title"), oninput: (e) => { st.chapterTitle = e.target.value; } });
     const typeSeg = segmented(TYPES.map((t) => [t, T("type_" + t)]), st.type, (id) => { st.type = id; });
-    const chips = h("div", { class: "chips" });
-    const paintChips = () => chips.replaceChildren(...[{ id: "", name: T("all"), color: null }, ...(Array.isArray(cats) ? cats : [])].map((c) => {
-      const b = h("button", { class: "chip" + (String(c.id) === String(st.cat) ? " on" : ""), type: "button", onclick: () => { st.cat = String(c.id); haptic("select"); paintChips(); } }, c.id === "" ? null : h("i", { class: "dotc" }), c.id === "" ? T("all") : c.name);
-      b.style.setProperty("--c", /^#[0-9a-f]{6}$/i.test(c.color || "") ? c.color : "var(--accent)");
-      return b;
-    }));
-    paintChips();
 
     /* cover */
     const coverFile = h("input", { type: "file", accept: "image/*", class: "hidden" });
@@ -203,7 +196,7 @@
       if (!st.pages.length) return fail("f_need_pages");
       send.setAttribute("disabled", "");
       try {
-        await Api.post("/submissions/", { title: st.title.trim(), description: st.desc.trim(), content_type: st.type, category_id: st.cat || null,
+        await Api.post("/submissions/", { title: st.title.trim(), description: st.desc.trim(), content_type: st.type,
           cover_url: st.cover, pages: st.pages, chapter_title: st.chapterTitle.trim() }, { retries: 0 });
         st.sent = true; UI.dropInfo(); haptic("success"); FX.confetti(); toast(T("f_sent"));
         Nexa.beforeBack = null; S.replaceRoute("#/create");
@@ -212,7 +205,7 @@
 
     const field = (label, ...kids) => h("div", { class: "field" }, h("label", { text: label }), ...kids);
     S.render(S.page({ title: T("new_work"), back: "#/create", body: h("div", { class: "form" },
-      field(T("f_title"), title), field(T("f_desc"), desc), field(T("f_type"), typeSeg), field(T("f_category"), chips),
+      field(T("f_title"), title), field(T("f_desc"), desc), field(T("f_type"), typeSeg),
       field(T("f_cover"), coverBox, coverFile),
       field(T("f_pages"), pagesBox, pagesFile, pagesStatus, thumbs, clearPages, h("small", { class: "muted", text: T("f_hint_pages", { n: info.max_pages }) })),
       field(T("f_chapter_title"), chapTitle), h("div", { style: "margin-top:8px" }, send)) }), { tab: null });
@@ -268,7 +261,7 @@
     const body = [
       h("div", { class: "m-head" }, h("div", { class: "tilt-wrap" }, cover({ id: w.id, title: w.title, cover_url: w.cover_url })),
         h("div", { style: "min-width:0;flex:1" }, h("h2", { text: w.title }),
-          h("div", { class: "m-meta" }, statusPill(w.status), h("span", { class: "tag", text: T("type_" + w.content_type) }), w.category ? h("span", { class: "tag", text: w.category.name }) : null))),
+          h("div", { class: "m-meta" }, statusPill(w.status), h("span", { class: "tag", text: T("type_" + w.content_type) })))),
       h("div", { class: "author-row card" }, avatar(author), h("div", {}, h("b", { text: author.name || "—" }), h("small", { class: "muted", text: (author.username ? "@" + author.username + " · " : "") + timeAgo(w.created_at) }))),
       h("section", { class: "section" }, h("p", { class: "desc", text: w.description || "" })),
       w.status === "rejected" && w.reject_reason ? h("div", { class: "soon-box" }, h("b", { text: T("status_rejected") }), h("p", { text: T("reject_reason_is", { r: w.reject_reason }) })) : null,
