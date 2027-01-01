@@ -443,7 +443,7 @@ const SettingsModule = (() => {
             dom.logoPreview
         ){
             dom.logoPreview.src =
-                settings.logo || "assets/logo.png";
+                settings.logo || "assets/logo-v2.png";
         }
     }
     function collectSettings(){

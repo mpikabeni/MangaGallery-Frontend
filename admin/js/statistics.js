@@ -158,12 +158,6 @@ const StatisticsModule = (() => {
             document.getElementById(
                 "top-users-list"
             ),
-
-        topCategories:
-            document.getElementById(
-                "top-category-list"
-            ),
-
         recentActivity:
             document.getElementById(
                 "recent-activity-body"
@@ -484,17 +478,6 @@ const StatisticsModule = (() => {
                         ? source.topUsers
                         : [],
 
-            categories:
-                Array.isArray(
-                    source.top_categories
-                )
-                    ? source.top_categories
-                    : Array.isArray(
-                        source.categories
-                    )
-                        ? source.categories
-                        : [],
-
             recentActivity:
                 Array.isArray(
                     source.recent_activity
@@ -542,11 +525,6 @@ const StatisticsModule = (() => {
         renderTopUsers(
             data.topUsers
         );
-
-        renderCategories(
-            data.categories
-        );
-
         renderRecentActivity(
             data.recentActivity
         );
@@ -1074,114 +1052,6 @@ const StatisticsModule = (() => {
 
             </div>
         `;
-
-    }
-
-
-    function renderCategories(
-        categories
-    ){
-
-        if(!dom.topCategories){
-
-            return;
-
-        }
-
-        if(
-            !Array.isArray(categories) ||
-            categories.length === 0
-        ){
-
-            dom.topCategories.innerHTML = `
-                <div class="empty-state">
-                    <i data-lucide="tags"></i>
-                    <h3>Aucune catégorie</h3>
-                    <p>Aucune donnée de catégorie disponible.</p>
-                </div>
-            `;
-
-            initializeIcons();
-
-            return;
-
-        }
-
-        const maximum =
-            Math.max(
-                ...categories.map(
-                    category =>
-                        Number(
-                            category.value ??
-                            category.count ??
-                            category.views ??
-                            0
-                        )
-                ),
-                1
-            );
-
-        dom.topCategories.innerHTML =
-            categories
-                .slice(0,10)
-                .map(
-                    category => {
-
-                        const name =
-                            escapeHtml(
-                                category.name ||
-                                category.title ||
-                                "Catégorie"
-                            );
-
-                        const value =
-                            Number(
-                                category.value ??
-                                category.count ??
-                                category.views ??
-                                0
-                            );
-
-                        const percentage =
-                            Math.min(
-                                100,
-                                Math.max(
-                                    0,
-                                    (value / maximum) *
-                                    100
-                                )
-                            );
-
-                        return `
-                            <div class="category-item">
-
-                                <div class="category-header">
-
-                                    <span>
-                                        ${name}
-                                    </span>
-
-                                    <strong>
-                                        ${formatNumber(value)}
-                                    </strong>
-
-                                </div>
-
-                                <div class="category-progress">
-
-                                    <div
-                                        class="category-progress-bar"
-                                        style="width:${percentage}%">
-                                    </div>
-
-                                </div>
-
-                            </div>
-                        `;
-
-                    }
-                )
-                .join("");
 
     }
 

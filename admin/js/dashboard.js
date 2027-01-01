@@ -28,9 +28,9 @@
     if (chart) chart.destroy();
     chart = new window.Chart(canvas, {
       type: "bar",
-      data: { labels: ["Utilisateurs", "Mangas", "Chapitres", "Catégories", "Commentaires"],
-        datasets: [{ data: [s.users, s.mangas, s.chapters, s.categories, s.comments].map((n) => n || 0),
-          backgroundColor: ["#7C5CFF", "#22D3EE", "#34D399", "#F59E0B", "#FB7185"], borderRadius: 8 }] },
+      data: { labels: ["Utilisateurs", "Mangas", "Chapitres", "Commentaires"],
+        datasets: [{ data: [s.users, s.mangas, s.chapters, s.comments].map((n) => n || 0),
+          backgroundColor: ["#7C5CFF", "#22D3EE", "#34D399", "#FB7185"], borderRadius: 8 }] },
       options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
         scales: { y: { beginAtZero: true, ticks: { precision: 0, color: "#A1A1AA" }, grid: { color: "rgba(255,255,255,.06)" } }, x: { ticks: { color: "#A1A1AA" }, grid: { display: false } } } },
     });

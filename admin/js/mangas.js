@@ -6,7 +6,7 @@ const TYPE_LABELS = { manga: "Manga", webtoon: "Webtoon", comic: "Bande dessiné
 const TYPES_BY_SECTION = { normal: ["manga", "webtoon", "comic"], sainte_culture: ["webtoon", "comic"] };
 const STATUS_LABELS = { ongoing: "En cours", completed: "Terminé", paused: "En pause", hiatus: "Hiatus", cancelled: "Arrêté" };
 
-const mangaState = { items: [], categories: [], section: "normal", page: 1, limit: 20, totalPages: 1, search: "", category: "", status: "", type: "", editing: null };
+const mangaState = { items: [], section: "normal", page: 1, limit: 20, totalPages: 1, search: "", status: "", type: "", editing: null };
 const $ = (id) => document.getElementById(id);
 const fillSelect = (sel, options, current) => {
   sel.replaceChildren(...options.map(([value, label]) => { const o = document.createElement("option"); o.value = value; o.textContent = label; return o; }));
@@ -17,7 +17,6 @@ const cell = (tr, content) => { const td = document.createElement("td"); if (con
 async function initializeMangasPage() {
   bindEvents();
   paintTypeFilter();
-  await loadCategories();
   await loadMangas();
 }
 
@@ -31,8 +30,8 @@ function bindEvents() {
   });
   let timer;
   $("search-manga").addEventListener("input", (e) => { clearTimeout(timer); timer = setTimeout(() => { mangaState.search = e.target.value.trim(); mangaState.page = 1; loadMangas(); }, 300); });
-  ["type-filter", "category-filter", "status-filter"].forEach((id) => $(id).addEventListener("change", () => {
-    mangaState.type = $("type-filter").value; mangaState.category = $("category-filter").value; mangaState.status = $("status-filter").value;
+  ["type-filter", "status-filter"].forEach((id) => $(id).addEventListener("change", () => {
+    mangaState.type = $("type-filter").value; mangaState.status = $("status-filter").value;
     mangaState.page = 1; loadMangas();
   }));
   $("refresh-mangas").addEventListener("click", async () => { await loadMangas(); showSuccess("Liste actualisée."); });
@@ -60,26 +59,16 @@ function paintFormTypes(current) {
   fillSelect($("manga-type"), types.map((t) => [t, TYPE_LABELS[t]]), current);
 }
 
-async function loadCategories() {
-  try {
-    const r = await api.get("/api/categories");
-    mangaState.categories = r.items || [];
-    const opts = mangaState.categories.map((c) => [String(c.id), c.name]);
-    fillSelect($("category-filter"), [["", "Toutes les catégories"], ...opts]);
-    fillSelect($("manga-category"), [["", "Aucune catégorie"], ...opts]);
-  } catch (e) { console.error(e); showError("Impossible de charger les catégories."); }
-}
-
 async function loadMangas() {
   const body = $("mangas-table-body");
-  body.innerHTML = '<tr><td colspan="9" class="loading-row">Chargement...</td></tr>';
+  body.innerHTML = '<tr><td colspan="8" class="loading-row">Chargement...</td></tr>';
   try {
     const r = await api.get("/api/mangas", { page: mangaState.page, limit: mangaState.limit, search: mangaState.search,
-      category_id: mangaState.category, status: mangaState.status, type: mangaState.type, section: mangaState.section });
+      status: mangaState.status, type: mangaState.type, section: mangaState.section });
     mangaState.items = r.items || []; mangaState.totalPages = r.total_pages || 1;
     renderMangas(r.total);
     updatePagination();
-  } catch (e) { console.error(e); body.innerHTML = '<tr><td colspan="9" class="loading-row">Erreur de chargement.</td></tr>'; showError(e.message || "Impossible de charger les titres."); }
+  } catch (e) { console.error(e); body.innerHTML = '<tr><td colspan="8" class="loading-row">Erreur de chargement.</td></tr>'; showError(e.message || "Impossible de charger les titres."); }
 }
 
 function renderMangas(total) {
@@ -88,7 +77,7 @@ function renderMangas(total) {
   $("manga-count").textContent = `${total != null ? total : mangaState.items.length} titre(s)`;
   if (!mangaState.items.length) {
     const tr = document.createElement("tr"), td = cell(tr, "Aucun titre pour le moment. Utilise « Publier un titre ».");
-    td.colSpan = 9; td.className = "loading-row"; body.append(tr); return;
+    td.colSpan = 8; td.className = "loading-row"; body.append(tr); return;
   }
   mangaState.items.forEach((m) => {
     const tr = document.createElement("tr");
@@ -98,7 +87,6 @@ function renderMangas(total) {
     box.append(img); cell(tr, box);
     cell(tr, m.title);
     cell(tr, TYPE_LABELS[m.content_type] || m.content_type);
-    cell(tr, (m.category && m.category.name) || "—");
     const st = document.createElement("span"); st.className = "status " + m.status; st.textContent = STATUS_LABELS[m.status] || m.status; cell(tr, st);
     cell(tr, m.chapters_count ? (m.chapters_count > 1 && m.first_chapter != null ? `${m.chapters_count} (${m.first_chapter} → ${m.last_chapter})` : String(m.chapters_count)) : m.coming_soon ? "0 · 🕒 bientôt" : "0 · caché");
     cell(tr, m.visibility === "public" ? "Public" : "Masqué");
@@ -170,7 +158,6 @@ async function editManga(id) {
     paintFormTypes(m.content_type);
     $("manga-title").value = m.title || "";
     $("manga-slug").value = m.slug || "";
-    $("manga-category").value = m.category_id ? String(m.category_id) : "";
     $("manga-status").value = STATUS_LABELS[m.status] && ["ongoing", "completed", "paused"].includes(m.status) ? m.status : "ongoing";
     $("manga-description").value = m.description || "";
     $("manga-cover").value = m.cover_url || "";
@@ -188,7 +175,7 @@ async function saveManga(event) {
   const payload = {
     title: $("manga-title").value.trim(), description: $("manga-description").value.trim(),
     section: $("manga-section").value, content_type: $("manga-type").value,
-    category_id: $("manga-category").value || null, status: $("manga-status").value, visibility: $("manga-visibility").value,
+    status: $("manga-status").value, visibility: $("manga-visibility").value,
     cover_url: cover || null, banner_url: banner || null,
   };
   const slug = $("manga-slug").value.trim(); if (slug) payload.slug = slug;
