@@ -179,3 +179,15 @@ body { font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Seg
 .field .chips::-webkit-scrollbar { display: none; }
 .field .chips .chip { flex: none; }
 .field .seg button { padding-left: 6px; padding-right: 6px; font-size: 13px; }
+
+.pm-bar{display:flex;align-items:center;gap:12px;margin:16px 0;padding:14px 16px;border-radius:18px;background:linear-gradient(110deg,#2a1c05,#5a3b07);border:1px solid #c9921f;color:#fff3d1;text-decoration:none}
+.pm-bar b,.pm-bar small{display:block}.pm-bar small{opacity:.8}.pm-go{margin-left:auto;font-size:26px}
+.pm-star,.pm-hero>span{color:#ffc53d;font-size:28px}
+.pm-hero{text-align:center;padding:24px 16px;border-radius:22px;background:radial-gradient(circle at 50% 0,#6b470a,#1c1204);color:#fff3d1}
+.pm-hero>span{font-size:48px}
+.pm-state,.pm-plan{margin-top:14px;padding:18px;border-radius:18px;border:1px solid rgba(201,146,31,.35)}
+.pm-plan.best{border:2px solid #ffc53d}.pm-plan em{float:right;font-style:normal;font-size:12px;padding:3px 10px;border-radius:99px;background:#ffc53d;color:#2a1c05}
+.pm-price{font-size:34px;font-weight:800;color:#d99a12}.pm-plan ul{padding-left:18px;line-height:1.8}.pm-plan .btn{width:100%}
+.pm-note{font-size:12px;margin-top:14px}
+.dl-btn{margin-left:auto;margin-right:8px;padding:6px 10px;border-radius:99px;border:1px solid #c9921f;background:none;color:inherit;font-size:12px;white-space:nowrap}
+.dl-btn:disabled{opacity:.4}
